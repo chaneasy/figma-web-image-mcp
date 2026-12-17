@@ -1,44 +1,55 @@
-# Figma 网页生图（个人版）0.4.0
+# Figma Web Image MCP
 
-在 Codex 里用文字或 1 至 8 张参考图生成本地 PNG。支持 macOS、Windows 和 Linux 图形桌面。登录时会打开独立浏览器，保存加密会话后可关闭窗口。插件依赖 Figma 未公开的网页接口，生图可能消耗 Figma AI 积分。
+在支持 stdio 的 MCP 客户端中用文字或 1 至 8 张参考图生成本地 PNG。支持 macOS、Windows 和 Linux 图形桌面。登录时会打开独立浏览器，保存加密会话后可关闭窗口。插件依赖 Figma 未公开的网页接口，生图可能消耗 Figma AI 积分。
 
-## 作为 MCP 服务使用
+## 快速开始
 
 这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。npm 版提供 14 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
 
 ### 从 npm 安装
 
-以下按包名安装的示例适用于对应版本已经发布、并且当前账号有权访问该包的情况。在首次使用前核对包名、版本和发布者。
+从 npm 获取首个公开版本时请核对名称和版本号。若注册表尚未提供该版本，可从下方的 GitHub 仓库或本地安装包安装。
 
 ```sh
-npm install --global codex-figma-web-image@0.4.0
-codex-figma-web-image --version
-codex-figma-web-image --doctor
+npm install --global figma-web-image-mcp@0.4.0
+figma-web-image-mcp --version
+figma-web-image-mcp --doctor
 ```
 
-已有 Codex CLI 时，全局安装后用下面的命令注册服务。
-
-```sh
-codex mcp add figma-web-image -- codex-figma-web-image
-```
-
-也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
-
-```sh
-codex mcp add figma-web-image -- npx -y codex-figma-web-image@0.4.0
-```
-
-支持 `mcpServers` 的客户端可以使用以下配置。全局安装后也可将 `command` 设为 `codex-figma-web-image`，并将 `args` 设为空数组。
+支持 `mcpServers` 的客户端可以使用以下配置。全局安装后也可将 `command` 设为 `figma-web-image-mcp`，并将 `args` 设为空数组。
 
 ```json
 {
   "mcpServers": {
     "figma-web-image": {
       "command": "npx",
-      "args": ["-y", "codex-figma-web-image@0.4.0"]
+      "args": ["-y", "figma-web-image-mcp@0.4.0"]
     }
   }
 }
+```
+
+### Codex CLI 示例
+
+已有 Codex CLI 时，全局安装后用下面的命令注册服务。
+
+```sh
+codex mcp add figma-web-image -- figma-web-image-mcp
+```
+
+也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
+
+```sh
+codex mcp add figma-web-image -- npx -y figma-web-image-mcp@0.4.0
+```
+
+### 从 GitHub 安装
+
+以下命令通过 Git 安装仓库主分支的版本，适用于尚未同步 npm 的更新。
+
+```sh
+npm install --global git+https://github.com/chaneasy/figma-web-image-mcp.git
+figma-web-image-mcp --doctor
 ```
 
 ### 离线安装或从源码运行
@@ -46,11 +57,11 @@ codex mcp add figma-web-image -- npx -y codex-figma-web-image@0.4.0
 在下载的安装包所在目录中运行以下命令，不依赖 npm 注册表中的包名。
 
 ```sh
-npm install --global --offline ./codex-figma-web-image-0.4.0.tgz
-codex-figma-web-image --doctor
+npm install --global --offline ./figma-web-image-mcp-0.4.0.tgz
+figma-web-image-mcp --doctor
 ```
 
-源码目录可直接运行 `node server/index.mjs --doctor`。执行 `npm pack` 可生成本地安装包。没有安装脚本或 npm 运行时依赖。默认命令或 `--stdio` 会等待客户端通过标准输入发送 JSON-RPC 消息，终端没有欢迎语是正常现象。查看选项用 `--help`。卸载可运行 `npm uninstall --global codex-figma-web-image`，不会删除图片、历史或登录信息。
+源码目录可直接运行 `node server/index.mjs --doctor`。执行 `npm pack` 可生成本地安装包。没有安装脚本或 npm 运行时依赖。默认命令或 `--stdio` 会等待客户端通过标准输入发送 JSON-RPC 消息，终端没有欢迎语是正常现象。查看选项用 `--help`。卸载可运行 `npm uninstall --global figma-web-image-mcp`，不会删除图片、历史或登录信息。
 
 ### 首次连接
 
@@ -69,6 +80,8 @@ codex-figma-web-image --doctor
 | macOS | 系统自带的 security、osascript 和 ImageIO | 钥匙串保管密钥，AES-256-GCM 加密会话 | `~/Library/Application Support/codex-figma-web-image` |
 | Windows | Windows PowerShell、系统图像解码器 | 保留原有 DPAPI CurrentUser | `%LOCALAPPDATA%\codex-figma-web-image` |
 | Linux 桌面 | secret-tool、已解锁的 Secret Service、Python 3 和 Pillow 9.1+ | Secret Service 保管密钥，AES-256-GCM 加密会话 | `$XDG_DATA_HOME/codex-figma-web-image`，未指定时使用 `~/.local/share/codex-figma-web-image` |
+
+为兼容旧版插件，系统数据目录和密钥库标识保留最初的 codex-figma-web-image 名称。独立 MCP 服务无需安装 Codex。
 
 Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常用软件包为 `libsecret-tools`、`gnome-keyring` 和 `python3-pil`。图片助手以 `python3 -I` 运行，Pillow 需安装在该解释器可用的系统环境或虚拟环境内。自定义浏览器目录时，沙盒打包的浏览器也必须能访问插件数据目录。WebP 解码能力取决于本机组件。
 
@@ -143,15 +156,15 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 
 1. 在新对话中明确说：“用 Figma 生成一张……的图片”。
 2. 首次使用时，插件会打开一个独立的登录窗口。手动登录 Figma，在这个窗口里打开一个有权限使用的设计文件。未指定文件时，请只打开一个设计文件。
-3. 回到 Codex 回复“已登录”。插件只读检查同一设计页的当前登录身份。只有确认身份后才会通过系统加密机制保存会话。验证不调用生图接口，也不保证该账户具有模型权限或剩余积分。
+3. 回到 MCP 客户端回复“已登录”。插件只读检查同一设计页的当前登录身份。只有确认身份后才会通过系统加密机制保存会话。验证不调用生图接口，也不保证该账户具有模型权限或剩余积分。
 4. 插件会尝试关闭专用窗口并清理临时配置。若提示关闭或清理未完成，请检查窗口和返回状态。无法确认归属时，插件不会强制结束进程。
-5. 生成成功后，Codex 会展示预览并报告本地路径。保存位置遵循上面的目录优先级。
+5. 生成成功后，服务返回预览和本地路径。保存位置遵循上面的目录优先级。
 
 也可以单独说“检查 Figma 登录”或“清除 Figma 登录”。默认只检查本地会话文件。要求联网确认时才会重新检查页面身份。验证结果分为已确认、被拒绝和无法确认。普通错误页、限流和页面结构变化均不能作为登录成功的依据。
 
 ## 上传参考图
 
-在 Codex 输入框用附件按钮、拖放或粘贴添加图片，选中“Figma 网页生图（个人版）”，说明每张图的用途。也可以提供本机文件的完整路径。
+在支持本地附件的 MCP 客户端添加图片并说明每张图的用途。也可以提供本机文件的完整路径。
 
 - 单张改图可以说“用 Figma 把这只杯子改成磨砂陶瓷，保留杯沿颜色和右侧把手”。
 - 多图合成可以说“用 Figma 把图 2 的狐狸图案印到图 1 的杯子上，保持杯身比例”。
@@ -227,7 +240,7 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 
 ## 可选设置
 
-默认不需要手动提供账户标识。插件从选定文件和已验证的登录信息中读取可用参数，缺少可选字段时不填入其他账户的值。可在启动 Codex 前设置环境变量。
+默认不需要手动提供账户标识。插件从选定文件和已验证的登录信息中读取可用参数，缺少可选字段时不填入其他账户的值。可在启动 MCP 服务前设置环境变量。
 
 | 变量 | 用途 |
 | --- | --- |

@@ -2,7 +2,8 @@ import { dataDirectory } from "./platform.mjs";
 import os from "node:os";
 import path from "node:path";
 
-export { PLUGIN_NAME, getBrowserExecutable } from "./platform.mjs";
+export const PLUGIN_NAME = "figma-web-image-mcp";
+export { getBrowserExecutable } from "./platform.mjs";
 export const PLUGIN_VERSION = "0.4.0";
 export const FIGMA_ORIGIN = "https://www.figma.com";
 

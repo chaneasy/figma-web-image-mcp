@@ -203,7 +203,7 @@ async function handleMessage(message) {
       error.code !== "PLUGIN_ERROR" &&
       error.code !== "UNKNOWN_TOOL";
     if (!expected) {
-      process.stderr.write("[codex-figma-web-image] MCP handler error\n");
+      process.stderr.write("[figma-web-image-mcp] MCP handler error\n");
     }
     if (message.method === "tools/call") {
       writeMessage({
@@ -263,12 +263,12 @@ function startServer() {
       return;
     }
     handleMessage(message).catch(() => {
-      process.stderr.write("[codex-figma-web-image] fatal handler error\n");
+      process.stderr.write("[figma-web-image-mcp] fatal handler error\n");
     });
   });
   process.stdout.on("error", (error) => {
     if (error?.code !== "EPIPE") {
-      process.stderr.write("[codex-figma-web-image] stdout error: " + error + "\n");
+      process.stderr.write("[figma-web-image-mcp] stdout error: " + error + "\n");
     }
   });
 }

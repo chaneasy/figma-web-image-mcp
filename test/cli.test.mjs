@@ -15,6 +15,7 @@ function run(args, input = '') {
 }
 
 test('npm entry and version agree with the plugin and CLI flags exit cleanly', () => {
+  assert.equal(pkg.name, PLUGIN_NAME);
   assert.equal(pkg.version, PLUGIN_VERSION);
   assert(fs.readFileSync(entry,'utf8').startsWith('#!/usr/bin/env node\n'));
   if (process.platform !== 'win32') fs.accessSync(entry,fs.constants.X_OK);
@@ -32,6 +33,7 @@ test('stdio CLI is quiet and works from an unrelated client working directory', 
     assert.equal(result.status,0,result.stderr);
     const lines = result.stdout.trim().split('\n').map(line=>JSON.parse(line));
     assert.equal(lines.length,3);
+    assert.equal(lines[0].result.serverInfo.name, pkg.name);
     assert.equal(lines[0].result.serverInfo.version, pkg.version);
     assert(lines[1].result.tools.some(t=>t.name==='figma_generate_image'));
     assert.deepEqual(lines[2].result,{});

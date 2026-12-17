@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { browserCandidates, dataDirectory, getBrowserExecutable } from '../server/platform.mjs';
+import { DATA_NAMESPACE, browserCandidates, dataDirectory, getBrowserExecutable } from '../server/platform.mjs';
 import { DEFAULTS, MODELS, PLUGIN_NAME, PLUGIN_VERSION, getPaths, validateFileKey } from '../server/config.mjs';
 import { callTool } from '../server/tools.mjs';
 import { withOperationLock } from '../server/operation-lock.mjs';
@@ -38,10 +38,10 @@ afterEach(() => {
 });
 
 test('data roots preserve Windows and respect absolute XDG overrides', () => {
-  assert.equal(dataDirectory('win32', { LOCALAPPDATA: 'D:\\Local' }, 'C:\\Users\\user'), 'D:\\Local\\' + PLUGIN_NAME);
-  assert.equal(dataDirectory('darwin', {}, '/Users/u'), '/Users/u/Library/Application Support/' + PLUGIN_NAME);
-  assert.equal(dataDirectory('linux', { XDG_DATA_HOME: 'relative' }, '/home/u'), '/home/u/.local/share/' + PLUGIN_NAME);
-  assert.equal(dataDirectory('linux', { XDG_DATA_HOME: '/mnt/data' }, '/home/u'), '/mnt/data/' + PLUGIN_NAME);
+  assert.equal(dataDirectory('win32', { LOCALAPPDATA: 'D:\\Local' }, 'C:\\Users\\user'), 'D:\\Local\\' + DATA_NAMESPACE);
+  assert.equal(dataDirectory('darwin', {}, '/Users/u'), '/Users/u/Library/Application Support/' + DATA_NAMESPACE);
+  assert.equal(dataDirectory('linux', { XDG_DATA_HOME: 'relative' }, '/home/u'), '/home/u/.local/share/' + DATA_NAMESPACE);
+  assert.equal(dataDirectory('linux', { XDG_DATA_HOME: '/mnt/data' }, '/home/u'), '/mnt/data/' + DATA_NAMESPACE);
   assert.equal(getPaths().sessionFile, path.join(dir, process.platform === 'win32' ? 'session.dpapi' : 'session.enc'));
 });
 
@@ -191,6 +191,8 @@ test('a completed mock response returns validated pixels and selected model', as
 test('MCP handshake, installation manifests and settings expose the same plugin', () => {
   const json = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   const legacy = json('.codex-plugin/plugin.json'), manifest = json('plugin.json');
+  assert.equal(PLUGIN_NAME, "figma-web-image-mcp");
+  assert.equal(DATA_NAMESPACE, "codex-figma-web-image");
   assert.equal(legacy.version, PLUGIN_VERSION);
   assert.equal(manifest.version, PLUGIN_VERSION);
   assert.deepEqual(legacy.interface, manifest.extensions['com.openai'].interface);

@@ -2,16 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const PLUGIN_NAME = 'codex-figma-web-image';
+// Preserve pre-npm profiles, OS keychain identities and concurrent access across editions.
+export const DATA_NAMESPACE = 'codex-figma-web-image';
 
 export function dataDirectory(platform = process.platform, env = process.env, home = os.homedir()) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   if (env.FIGMA_WEB_IMAGE_DATA_DIR) return p.resolve(env.FIGMA_WEB_IMAGE_DATA_DIR);
   switch (platform) {
-    case 'win32': return p.join(env.LOCALAPPDATA || p.join(home, 'AppData', 'Local'), PLUGIN_NAME);
-    case 'darwin': return p.join(home, 'Library', 'Application Support', PLUGIN_NAME);
+    case 'win32': return p.join(env.LOCALAPPDATA || p.join(home, 'AppData', 'Local'), DATA_NAMESPACE);
+    case 'darwin': return p.join(home, 'Library', 'Application Support', DATA_NAMESPACE);
     case 'linux': return p.join(p.isAbsolute(env.XDG_DATA_HOME || '') ? env.XDG_DATA_HOME :
-      p.join(home, '.local', 'share'), PLUGIN_NAME);
+      p.join(home, '.local', 'share'), DATA_NAMESPACE);
     default: throw new Error('仅支持 macOS、Windows 和 Linux 桌面系统。');
   }
 }

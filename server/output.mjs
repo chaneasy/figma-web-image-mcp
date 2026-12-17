@@ -124,7 +124,7 @@ export function discardOutput(destination) {
     destination?.discard();
   } catch {
     // Cleanup failure cannot change the result of a paid generation.
-    process.stderr.write("[codex-figma-web-image] 未能清理输出临时文件。\n");
+    process.stderr.write("[figma-web-image-mcp] 未能清理输出临时文件。\n");
   }
 }
 

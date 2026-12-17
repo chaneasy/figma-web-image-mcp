@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { atomicWrite } from './atomic-write.mjs';
-import { PLUGIN_NAME } from './platform.mjs';
+import { DATA_NAMESPACE } from './platform.mjs';
 import * as dpapi from './dpapi.mjs';
 
 const mac = process.platform === 'darwin';
@@ -23,12 +23,12 @@ function vaultError() {
 function vault(file, action, key) {
   const dir = fs.realpathSync.native(path.dirname(file));
   const account = createHash('sha256').update(dir).digest('hex');
-  const attrs = mac ? ['-s', PLUGIN_NAME, '-a', account] : ['application', PLUGIN_NAME, 'profile', account];
+  const attrs = mac ? ['-s', DATA_NAMESPACE, '-a', account] : ['application', DATA_NAMESPACE, 'profile', account];
   let args, input;
   if (action === 'store') {
     const hex = key.toString('hex');
     // security -i reads its commands on stdin. Interpolate fixed names and hex only.
-    args = mac ? ['-i'] : ['store', '--label=Codex Figma Web Image', ...attrs];
+    args = mac ? ['-i'] : ['store', '--label=Figma Web Image MCP', ...attrs];
     input = Buffer.from(mac ? 'add-generic-password -U ' + attrs.join(' ') + ' -w ' + hex + '\n' : hex);
   } else if (action === 'remove') {
     args = mac ? ['delete-generic-password', ...attrs] : ['clear', ...attrs];

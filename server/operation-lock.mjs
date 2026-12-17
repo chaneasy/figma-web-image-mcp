@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { DATA_NAMESPACE } from './platform.mjs';
 import { getDataDir } from './config.mjs';
 
 // All backends release the lock on process exit, including a crash.
@@ -18,7 +19,7 @@ async function acquire(dir) {
   // Preserve the existing Windows pipe name for compatibility with older processes.
   const key = createHash('sha256').update(process.platform === 'win32' ? dir.toLowerCase() : dir)
     .digest('hex').slice(0, 32);
-  const name = 'codex-figma-web-image-' + key;
+  const name = DATA_NAMESPACE + '-' + key;
   const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\' + name : '\0' + name;
   const server = net.createServer(socket => socket.destroy());
   await new Promise((resolve, reject) => {
