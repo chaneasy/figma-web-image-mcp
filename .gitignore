@@ -16,3 +16,10 @@ node_modules/
 /diagnostic-settings.json*
 /operation.lock
 /generation-history/
+
+# Local npm release artifacts and configuration
+*.tgz
+.npmrc
+.env
+.env.*
+npm-debug.log*

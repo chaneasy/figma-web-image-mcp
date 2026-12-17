@@ -225,12 +225,28 @@ async function handleMessage(message) {
   }
 }
 
-if (process.argv.includes("--doctor")) {
+const args = process.argv.slice(2);
+if (!args.length || (args.length === 1 && args[0] === "--stdio")) {
+  startServer();
+} else if (args.length === 1 && ["--version", "-v"].includes(args[0])) {
+  console.log(PLUGIN_VERSION);
+} else if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  console.log([
+    PLUGIN_NAME + " " + PLUGIN_VERSION + " · Figma 网页生图 MCP 服务（非官方）",
+    "用法  " + PLUGIN_NAME + " [--stdio | --doctor | --version | --help]",
+    "  --stdio     通过标准输入输出提供 MCP 服务（默认）",
+    "  --doctor    检查本机环境，不登录、不生图",
+    "  --version   显示版本号",
+    "  --help      显示帮助",
+    "请在 MCP 客户端中配置此命令。生图可能消耗 Figma AI 积分。",
+  ].join("\n"));
+} else if (args.length === 1 && args[0] === "--doctor") {
   const report = await checkEnvironment();
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = report.ok ? 0 : 1;
 } else {
-  startServer();
+  console.error("参数无效，请使用 " + PLUGIN_NAME + " --help 查看可用选项。");
+  process.exitCode = 2;
 }
 
 function startServer() {

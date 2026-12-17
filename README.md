@@ -2,7 +2,61 @@
 
 在 Codex 里用文字或 1 至 8 张参考图生成本地 PNG。支持 macOS、Windows 和 Linux 图形桌面。登录时会打开独立浏览器，保存加密会话后可关闭窗口。插件依赖 Figma 未公开的网页接口，生图可能消耗 Figma AI 积分。
 
-## 安装和第一次使用
+## 作为 MCP 服务使用
+
+这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。npm 版提供 14 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
+
+### 从 npm 安装
+
+以下按包名安装的示例适用于对应版本已经发布、并且当前账号有权访问该包的情况。在首次使用前核对包名、版本和发布者。
+
+```sh
+npm install --global codex-figma-web-image@0.4.0
+codex-figma-web-image --version
+codex-figma-web-image --doctor
+```
+
+已有 Codex CLI 时，全局安装后用下面的命令注册服务。
+
+```sh
+codex mcp add figma-web-image -- codex-figma-web-image
+```
+
+也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
+
+```sh
+codex mcp add figma-web-image -- npx -y codex-figma-web-image@0.4.0
+```
+
+支持 `mcpServers` 的客户端可以使用以下配置。全局安装后也可将 `command` 设为 `codex-figma-web-image`，并将 `args` 设为空数组。
+
+```json
+{
+  "mcpServers": {
+    "figma-web-image": {
+      "command": "npx",
+      "args": ["-y", "codex-figma-web-image@0.4.0"]
+    }
+  }
+}
+```
+
+### 离线安装或从源码运行
+
+在下载的安装包所在目录中运行以下命令，不依赖 npm 注册表中的包名。
+
+```sh
+npm install --global --offline ./codex-figma-web-image-0.4.0.tgz
+codex-figma-web-image --doctor
+```
+
+源码目录可直接运行 `node server/index.mjs --doctor`。执行 `npm pack` 可生成本地安装包。没有安装脚本或 npm 运行时依赖。默认命令或 `--stdio` 会等待客户端通过标准输入发送 JSON-RPC 消息，终端没有欢迎语是正常现象。查看选项用 `--help`。卸载可运行 `npm uninstall --global codex-figma-web-image`，不会删除图片、历史或登录信息。
+
+### 首次连接
+
+先让客户端调用 `figma_check_environment`。需要登录时调用 `figma_login`，在专用浏览器登录并打开一个有权限的 Figma 设计文件，用户确认后再调用 `figma_complete_login`。不要在聊天里发送密码或 Cookie。只有用户明确提出生图或改图时才调用 `figma_generate_image`。参考图会上传到 Figma，成功生成可能消耗积分。超时后先查看 `figma_generation_history`，避免自动重发。
+
+## 作为 Codex ZIP 插件安装和第一次使用
 
 1. 安装 Node.js 22 或更高版本，确保客户端能通过 PATH 启动 `node`。准备 Chrome、Chrome Dev、Edge 或 Chromium。无需运行 `npm install`。
 2. 按下表检查系统组件。在支持 ZIP 导入的 Codex 客户端中，选择“插件 → 添加 → 上传插件压缩包”，选中 `codex-figma-web-image-0.4.0.zip`。不要把它导入 Figma 的插件管理器。
@@ -203,7 +257,7 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 在源码目录使用 Node.js 22+ 运行以下命令。测试目录不随插件安装包分发。
 
     node server/index.mjs --doctor
-    node --test test/plugin.test.mjs
+    npm test
 
 默认跳过需要真实系统密钥库的测试。若要连同它们一起运行，设置环境变量 TEST_SYSTEM_VAULT=1。它们只使用随机临时目录和合成数据，并在结束后清理创建的密钥。所有 Figma 接口均由测试替身提供，不发出真实生图请求。
 
