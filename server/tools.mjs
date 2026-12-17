@@ -1,3 +1,5 @@
+import { clearObservations } from "./team-snapshots.mjs";
+import { activeSession, handleTeam, loginTeamId, prepareLoginBindings, teamTools } from "./teams.mjs";
 import { checkEnvironment } from "./doctor.mjs";
 import * as managedBrowser from "./browser.mjs";
 import path from "node:path";
@@ -45,7 +47,7 @@ function validateSnapshotForSave(capture) {
 
 async function handleLogin(args, browser) {
   stage("browser");
-  const opened = await browser.launchLoginBrowser(validateFileKey(args.file_key));
+  const opened = await browser.launchLoginBrowser(validateFileKey(args.file_key), loginTeamId());
   beginLogin();
   return textResult({
     ok: opened.targetReady,
@@ -58,6 +60,10 @@ async function handleLogin(args, browser) {
 
 function verificationHint(probe) {
   const hints = {
+    TEAM_MISMATCH: "文件与所选团队不一致，请重新绑定正确的设计文件。",
+    TEAM_UNCONFIRMED: "网页没有明确的团队归属，已阻止提交。",
+    TEAM_PLAN_CHANGED: "该文件的订阅计划已变化，请确认后重新绑定。",
+    TEAM_CONTEXT_CONFLICT: "网页中的团队或计划信息冲突，已阻止提交。",
     FILE_MISMATCH: "当前设计文件与指定文件不一致。请在专用窗口打开原来的设计链接。",
     IDENTITY_CONFLICT: "页面中的账号信息不一致。请确认账号并刷新设计页。",
     NO_ACTIVE_USER: "未识别到已登录用户。请确认已登录并有权打开该文件。",
@@ -101,6 +107,7 @@ async function handleCompleteLogin(args, browser) {
   if (probe.valid !== true) return verificationFailure(probe);
   return withOperationLock("commit", async () => {
     stage("session");
+    const team = prepareLoginBindings(snapshot);
     const meta = saveSession(snapshot, loginId);
     stage("cleanup");
     const closed = await closeBrowser(browser);
@@ -108,7 +115,7 @@ async function handleCompleteLogin(args, browser) {
       : !closed.profileRemoved ? "专用窗口已关闭，但临时配置未清理完毕。"
       : "专用窗口已关闭，临时配置已清理。";
     return textResult({
-      ok: true, status: "SESSION_SAVED", meta, probe, browser: closed,
+      ok: true, status: "SESSION_SAVED", meta, probe, browser: closed, team,
       prompt: "已验证登录身份并加密保存会话。" + message,
     });
   });
@@ -128,7 +135,7 @@ async function handleAuthStatus(args) {
   if (!meta || args.verify_remote !== true) return textResult({ ...local, ok: true });
   let probe;
   try {
-    probe = await probeSession(loadSession());
+    probe = await probeSession(activeSession(loadSession()));
   } catch (error) {
     return textResult({
       ...local, ok: false, valid: null, code: error.code || "LOGIN_VERIFICATION_INCONCLUSIVE",
@@ -144,7 +151,7 @@ async function handleAuthStatus(args) {
 }
 
 async function handleCompatibility() {
-  const report = await inspectCompatibility(loadSession());
+  const report = await inspectCompatibility(activeSession(loadSession()));
   const {textReady, referencesReady, probe} = report;
   let recent;
   try {
@@ -158,7 +165,7 @@ async function handleCompatibility() {
 }
 
 async function handleGenerate(args) {
-  const keys = ["prompt","width","height","aspect_ratio","model","output_path","project_dir","reference_images",
+  const keys = ["prompt","team","width","height","aspect_ratio","model","output_path","project_dir","reference_images",
     "reference_order","preview_id","allow_repeat"];
   if (!args || typeof args !== "object" || Object.keys(args).some(k => !keys.includes(k)) ||
       (args.allow_repeat !== undefined && typeof args.allow_repeat !== "boolean")) {
@@ -176,7 +183,7 @@ async function handleGenerate(args) {
     try {
       progress("preflight", "正在检查会话和保存位置");
       stage("session", { width:input.width, height:input.height, model:input.model, source, referenceCount });
-      const snapshot = loadSession();
+      const snapshot = activeSession(loadSession(), args.team);
       stage("output");
       let directory = preferences.outputDirectory;
       if (args.output_path === undefined && !directory && args.project_dir !== undefined) {
@@ -209,7 +216,7 @@ async function handleGenerate(args) {
       progress("complete", saved.output_path ? "图片已生成并保存" : "已生成，未能写入目标位置，请保留预览");
       const response = textResult({
         ok:Boolean(saved.output_path), generated:true, doNotRetry:true, ...saved,
-        historyId:history?.id, historyWarning, status:result.status, elapsedMs:result.elapsedMs, model:result.model, source, referenceCount,
+        teamId:snapshot.api.teamId, historyId:history?.id, historyWarning, status:result.status, elapsedMs:result.elapsedMs, model:result.model, source, referenceCount,
         ...(result.referenceCleanupFailed && {referenceCleanupFailed:true,
           referenceWarning:"图像已生成，但临时附件可能未全部移除。请勿重发生图。"}),
         requestedSize:{width:result.requestedWidth, height:result.requestedHeight},
@@ -236,6 +243,9 @@ async function handleForgetSession(browser) {
   } catch (error) {
     failure = error;
   }
+  try { clearObservations(); } catch {
+    failure ??= Object.assign(new Error("网页快照未完全清理，请检查密钥库和本地权限后重新清除。"), {code:"SESSION_CLEAR_INCOMPLETE"});
+  }
   const closed = await closeBrowser(browser);
   if (failure) {
     return errorResult("SESSION_CLEAR_INCOMPLETE",
@@ -258,6 +268,10 @@ export async function callTool(name, args = {}, browser = managedBrowser) {
 
 async function dispatch(name, args, browser) {
   try {
+    if (teamTools.some(tool => tool.name === name)) {
+      const report = await withOperationLock("team", () => handleTeam(name,args));
+      return { ...textResult(report), structuredContent: report };
+    }
     switch (name) {
       case "figma_preview_references":
         return await previewReferences(args);

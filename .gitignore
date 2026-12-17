@@ -23,3 +23,5 @@ node_modules/
 .env
 .env.*
 npm-debug.log*
+/team-directory.json*
+/team-snapshots/

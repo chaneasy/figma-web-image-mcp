@@ -8,7 +8,7 @@ import {
   designFileKey,
   getBrowserExecutable,
   getPaths,
-  validateFileKey,
+  validateFileKey, validId,
 } from "./config.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -222,7 +222,12 @@ async function findFigmaTarget(runtime, fileKey, timeoutMs) {
   return null;
 }
 
-async function openBrowser(fileKey) {
+function loginUrl(fileKey, teamId) {
+  if (fileKey) return FIGMA_ORIGIN + "/design/" + fileKey + "/";
+  return FIGMA_ORIGIN + (validId(teamId) ? "/files/team/" + teamId + "/all-folders" : "/");
+}
+
+async function openBrowser(fileKey, teamId) {
   const { browserProfileDir, runtimeFile } = getPaths();
   const executable = getBrowserExecutable();
   const profileId = randomUUID();
@@ -232,12 +237,13 @@ async function openBrowser(fileKey) {
   }
   fs.mkdirSync(browserProfileDir, { mode: 0o700 });
   fs.writeFileSync(path.join(browserProfileDir, profileMarker), profileId, { flag: "wx" });
-  const url = fileKey ? FIGMA_ORIGIN + "/design/" + fileKey + "/" : FIGMA_ORIGIN + "/";
+  const url = loginUrl(fileKey,teamId);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith("FIGMA_WEB_IMAGE_")));
   const child = spawn(executable, [
     "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
     "--user-data-dir=" + browserProfileDir, "--no-first-run", "--no-default-browser-check",
     "--window-size=1440,1000", "--new-window", url,
-  ], { detached: true, stdio: "ignore", windowsHide: false });
+  ], { env, detached: true, stdio: "ignore", windowsHide: false });
   try {
     await new Promise((resolve, reject) => {
       child.once("spawn", resolve);
@@ -268,7 +274,7 @@ async function openBrowser(fileKey) {
   throw browserError("BROWSER_START_FAILED", "无法确认专用浏览器已启动，请手动关闭残留窗口并清理登录。");
 }
 
-export async function launchLoginBrowser(fileKeyInput) {
+export async function launchLoginBrowser(fileKeyInput, teamId) {
   const { dataDir, runtimeFile } = getPaths();
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   let runtime = readRuntimeFile();
@@ -282,7 +288,7 @@ export async function launchLoginBrowser(fileKeyInput) {
     runtime = null;
   }
   const reused = Boolean(runtime);
-  if (!runtime) runtime = await openBrowser(requested);
+  if (!runtime) runtime = await openBrowser(requested,teamId);
   const fileKey = requested ?? runtime.fileKey;
   const target = await findFigmaTarget(runtime, fileKey, 1500);
   runtime.fileKey = target?.fileKey ?? fileKey;
@@ -291,7 +297,7 @@ export async function launchLoginBrowser(fileKeyInput) {
     reused,
     status: target ? "LOGIN_BROWSER_OPEN" : "LOGIN_TARGET_PENDING",
     targetReady: Boolean(target),
-    ...(fileKey && !target && { requestedUrl: FIGMA_ORIGIN + "/design/" + fileKey + "/" }),
+    ...((fileKey || teamId) && !target && { requestedUrl: loginUrl(fileKey,teamId) }),
   };
 }
 

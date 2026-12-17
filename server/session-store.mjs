@@ -90,6 +90,30 @@ export function loadSession() {
   }
 }
 
+// Writes run under the same cross-process lock as logout, login commit and generation.
+// Only copy file metadata across re-login, and only within a confirmed account.
+export function previousBindings(userId) {
+  if (!userId || readState().revoked) return [];
+  const {sessionFile} = getPaths();
+  if (!fs.lstatSync(sessionFile, {throwIfNoEntry:false})?.isFile()) return [];
+  try {
+    const previous = unprotectJson(sessionFile);
+    return previous.api?.userId === userId && Array.isArray(previous.bindings) ? previous.bindings : [];
+  } catch (error) {
+    if (error.code === "KEYSTORE_UNAVAILABLE") throw error;
+    return [];
+  }
+}
+
+export function saveBindings(snapshot, bindings) {
+  const saved = loadSession();
+  if (!snapshot.api?.userId || saved.api?.userId !== snapshot.api.userId) {
+    throw failure("ACCOUNT_MISMATCH", "当前账号已变化，未保存团队绑定。");
+  }
+  saved.bindings = bindings;
+  protectJson(saved, getPaths().sessionFile);
+}
+
 export function clearSessionFiles() {
   const { dataDir, sessionFile, sessionMetaFile } = getPaths();
   // Revoke before deleting. A locked file must never become usable again,

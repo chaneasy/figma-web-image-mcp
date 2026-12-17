@@ -2,6 +2,7 @@
 import "./runtime.mjs";
 import { checkEnvironment } from "./doctor.mjs";
 import readline from "node:readline";
+import { teamTools } from "./teams.mjs";
 import { withProgress } from "./progress.mjs";
 import { ASPECT_RATIOS, MODELS, REFERENCE_LIMITS, PLUGIN_NAME, PLUGIN_VERSION } from "./config.mjs";
 import { callTool, errorResult } from "./tools.mjs";
@@ -17,6 +18,7 @@ function localTool(name, title, description, properties = {}, required = [], des
 }
 const TOOLS = [
   ...settingsTools,
+  ...teamTools,
   localTool("figma_generation_history", "生成历史与进度", "查看本机生成记录、实时阶段、结果状态和保存位置。不联网，不提交生图。",
     {limit:{type:"integer",minimum:1,maximum:100,default:10},id:recordId}),
   localTool("figma_recover_image", "找回生成结果", "根据历史编号读取已验证的本机 PNG 或找回副本。可另存为新文件，不覆盖、不联网、不扣积分。",
@@ -102,6 +104,7 @@ const TOOLS = [
           type: "string",
           description: "完整的图像生成提示词。",
         },
+        team: {type:"string", minLength:1, maxLength:2048, description:"仅本次使用已绑定的团队名、ID 或团队链接。不改变当前团队和默认团队。"},
         aspect_ratio: {type:"string", enum:Object.keys(ASPECT_RATIOS),description:"单次画幅，与 width、height 互斥。都省略则使用默认画幅。"},
         reference_order: order,
         preview_id: {type:"string", description:"预览返回的编号，核对顺序和文件内容后才允许上传。"},

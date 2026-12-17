@@ -33,6 +33,11 @@ const layout = [
     { kind: "property", property: "outputDirectory" },
     { kind: "tool", tool: "figma_check_environment", description: "检查本地依赖，不联网、不上传、不消耗积分。" },
   ] },
+  { kind: "group", title: "生图团队", items: [
+    { kind: "tool", tool: "figma_get_current_team", description: "查看当前团队、默认团队和绑定的设计文件。" },
+    { kind: "tool", tool: "figma_list_teams", description: "查看本机团队书签及设计页识别到的团队。" },
+    { kind: "tool", tool: "figma_get_credits", description: "只读检查当前团队的积分信息，不生成图片。" },
+  ] },
   { kind: "group", title: "历史与找回", items: [
     { kind: "property", property: "historyEnabled" }, { kind: "property", property: "cacheImages" },
     { kind: "tool", tool: "figma_generation_history", description: "查看最近生成进度及保存位置，不重新生成。" },

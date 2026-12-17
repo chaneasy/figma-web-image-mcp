@@ -1,11 +1,20 @@
 ---
 name: figma-web-image
-description: Use when the user requests Figma image generation, reference-based editing or combining uploaded pictures with Figma 网页生图（个人版）, including GPT Image 2.6 Sunburst, GPT Image 2.6 Flare or Gemini Nano Banana 3. Also handles local generation history and recovery, progress, Figma compatibility checks, ordered previews, aspect ratios, output preferences, login, settings and diagnostics. Do not invoke for image understanding alone or design-to-code.
+description: Use when the user requests Figma image generation, reference-based editing or combining uploaded pictures with Figma 网页生图（个人版）, including GPT Image 2.6 Sunburst, GPT Image 2.6 Flare or Gemini Nano Banana 3. Also handles Figma team selection, default team, folder and file listing, AI balance, local generation history and recovery, progress, Figma compatibility checks, ordered previews, aspect ratios, output preferences, login, settings and diagnostics. Do not invoke for image understanding alone or design-to-code.
 ---
 
 # Figma 网页生图（个人版）
 
 在 macOS、Windows 和 Linux 图形桌面使用本插件。会话分别由 macOS 钥匙串、Windows DPAPI 或 Linux Secret Service 保护。图片只返回并保存为本地 PNG，不会自动写入 Figma 文件图层。
+
+## 团队、目录与积分
+
+- 查看团队用 figma_list_teams。只将其称为已知团队，partial=true 不能声称列全了。若宿主有用户授权的浏览器工具，用户要求同步团队时，只从可见团队选择器和团队 URL 核实名称与 ID。传 team、name、register_only=true 调用 figma_select_team 保存书签，不改变当前团队。不可把订阅计划 ID 当成团队 ID。
+- 用户要切换时调用 figma_select_team，传 team（精确名称、数字字符串或链接）。绑定团队文件时附上 file_key 或完整设计链接。仅传 file_key 时可自动识别团队。设置默认值传 set_default=true，恢复默认值传 use_default=true。ready=false 表示不能立即生图。团队未绑定时提示在专用登录窗口打开该团队的设计文件。未指定团队不擅自切换。
+- figma_get_current_team 可查看当前选择及默认值。要求核实时传 verify_remote=true。单次生成用 figma_generate_image 的 team 字段，无需先切换长期选择。TEAM_MISMATCH、TEAM_PLAN_CHANGED、TEAM_UNCONFIRMED、TEAM_FILE_REQUIRED 和 AMBIGUOUS_TEAM 必须停下核对，不能自动换团队。
+- 用 figma_list_projects 查看顶层或嵌套文件夹，用 figma_list_files 列文件。传 project_path 时复制上次结果中 projectPath 的 ID 字符串数组。source=bindings 或 browser_snapshot 表示本机已知的部分目录，不要推断空列表代表文件夹为空。
+- figma_get_credits 不发起付费请求。live=false 必须说明是否为快照及 observedAt 时间。remaining=null 表示余额未知。usage 是消耗，不是余额。不要用预设月额度减去日志记录估算剩余积分。
+- 用户要求核对实际余额而没有实时结果时，如有宿主浏览器权限，可在用户指定团队的 Figma 设计文件中打开主菜单，悬停 AI balance。核对项目链接中的团队 ID 及面板的计划名称，禁止从“最近”列表猜测归属。若用户要求同步，可将可见项目与文件 URL、名称、读取时间和读数放入 browser_snapshot，随 register_only=true 提交。不得请求任何浏览器凭据或把网页快照用于登录。不要为查看余额创建、编辑文件或生图。
 
 ## 本地预检
 

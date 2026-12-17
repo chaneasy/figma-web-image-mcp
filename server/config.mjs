@@ -4,7 +4,7 @@ import path from "node:path";
 
 export const PLUGIN_NAME = "figma-web-image-mcp";
 export { getBrowserExecutable } from "./platform.mjs";
-export const PLUGIN_VERSION = "0.4.0";
+export const PLUGIN_VERSION = "0.5.0";
 export const FIGMA_ORIGIN = "https://www.figma.com";
 
 // Integer dimensions, exact ratios and multiples of eight for the generation API.

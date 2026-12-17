@@ -1,4 +1,4 @@
 interface:
   display_name: "Figma 网页生图"
-  short_description: "预览排序、画幅设置、生成进度与本机结果找回"
+  short_description: "切换生图团队、核对积分、预览排序与结果找回"
   default_prompt: "检查 Figma 生图环境，先不登录、不上传、不生图。"

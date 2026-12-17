@@ -4,14 +4,14 @@
 
 ## 快速开始
 
-这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。npm 版提供 14 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
+这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。npm 版提供 20 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
 
 ### 从 npm 安装
 
-从 npm 获取首个公开版本时请核对名称和版本号。若注册表尚未提供该版本，可从下方的 GitHub 仓库或本地安装包安装。
+从 npm 安装时请核对名称和版本号。若注册表尚未提供该版本，可从下方的 GitHub 仓库或本地安装包安装。
 
 ```sh
-npm install --global figma-web-image-mcp@0.4.0
+npm install --global figma-web-image-mcp@0.5.0
 figma-web-image-mcp --version
 figma-web-image-mcp --doctor
 ```
@@ -23,7 +23,7 @@ figma-web-image-mcp --doctor
   "mcpServers": {
     "figma-web-image": {
       "command": "npx",
-      "args": ["-y", "figma-web-image-mcp@0.4.0"]
+      "args": ["-y", "figma-web-image-mcp@0.5.0"]
     }
   }
 }
@@ -40,7 +40,7 @@ codex mcp add figma-web-image -- figma-web-image-mcp
 也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
 
 ```sh
-codex mcp add figma-web-image -- npx -y figma-web-image-mcp@0.4.0
+codex mcp add figma-web-image -- npx -y figma-web-image-mcp@0.5.0
 ```
 
 ### 从 GitHub 安装
@@ -57,7 +57,7 @@ figma-web-image-mcp --doctor
 在下载的安装包所在目录中运行以下命令，不依赖 npm 注册表中的包名。
 
 ```sh
-npm install --global --offline ./figma-web-image-mcp-0.4.0.tgz
+npm install --global --offline ./figma-web-image-mcp-0.5.0.tgz
 figma-web-image-mcp --doctor
 ```
 
@@ -70,7 +70,7 @@ figma-web-image-mcp --doctor
 ## 作为 Codex ZIP 插件安装和第一次使用
 
 1. 安装 Node.js 22 或更高版本，确保客户端能通过 PATH 启动 `node`。准备 Chrome、Chrome Dev、Edge 或 Chromium。无需运行 `npm install`。
-2. 按下表检查系统组件。在支持 ZIP 导入的 Codex 客户端中，选择“插件 → 添加 → 上传插件压缩包”，选中 `codex-figma-web-image-0.4.0.zip`。不要把它导入 Figma 的插件管理器。
+2. 按下表检查系统组件。在支持 ZIP 导入的 Codex 客户端中，选择“插件 → 添加 → 上传插件压缩包”，选中 `codex-figma-web-image-0.5.0.zip`。不要把它导入 Figma 的插件管理器。
 3. 新建对话，选中“Figma 网页生图（个人版）”。先说“检查 Figma 生图环境”，确认浏览器、存储、图像转码和默认模型都正常。支持插件设置的客户端也可在“图片生成”中点“检查生图环境与参考图”。
 4. 说“登录 Figma，先不要生图”，可以附上 `https://www.figma.com/design/…` 设计文件链接。在弹出的专用窗口完成登录并进入有权限的文件，再回到对话回复“已登录”。登录、检查和验证本身不发起生图。
 5. 确认愿意使用积分后，发送具体需求，例如“用 Figma 生成一张 1024 × 1024 的蓝色陶瓷茶壶产品照”。常规保存位置为当前项目的 `generated` 目录，图片不会自动插入画布。
@@ -84,6 +84,64 @@ figma-web-image-mcp --doctor
 为兼容旧版插件，系统数据目录和密钥库标识保留最初的 codex-figma-web-image 名称。独立 MCP 服务无需安装 Codex。
 
 Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常用软件包为 `libsecret-tools`、`gnome-keyring` 和 `python3-pil`。图片助手以 `python3 -I` 运行，Pillow 需安装在该解释器可用的系统环境或虚拟环境内。自定义浏览器目录时，沙盒打包的浏览器也必须能访问插件数据目录。WebP 解码能力取决于本机组件。
+
+## 团队与积分
+
+### 第一次设置
+
+1. 在 Figma 的文件浏览器里打开团队，复制含 /files/team/ 的团队链接。告诉客户端“把这个团队加入我的团队列表，别名为设计部，暂不切换”。书签只保存名称和团队 ID。
+2. 说“切换到设计部”。如果提示尚未绑定，在 Web MCP 的专用窗口登录并打开该团队的一份设计文件，再回复“已登录”。已有 Web MCP 登录时可以直接提供设计链接，要求“把这份设计文件绑定到设计部”。无需先填项目 ID。
+3. 说“检查当前团队和文件归属”。核对无误后再要求生成。普通 Chrome 已登录只说明网页可以使用，模型服务需要单独完成 Web MCP 的文件验证。
+4. 切换到其他团队后可重复绑定。每个团队保留一个生图文件，绑定新文件会替换该团队的旧绑定。同一账号重新登录可保留其他团队的绑定，主动退出会清除加密会话和绑定。
+
+### 日常指令
+
+| 对客户端说 | 实际操作 |
+| --- | --- |
+| 查看已知团队，标出当前和默认团队 | figma_list_teams |
+| 把设计部设为默认团队 | figma_select_team，team 设为设计部，set_default 为 true |
+| 切换到运营部，保留原来的默认团队 | figma_select_team，仅指定 team |
+| 恢复默认团队 | figma_select_team，use_default 为 true |
+| 只在这次生成中使用设计部 | figma_generate_image 的 team 参数，仅在明确要求生图后调用 |
+| 核对当前团队和设计文件 | figma_get_current_team，verify_remote 为 true |
+| 列出设计部的项目和子文件夹 | figma_list_projects，按 projectPath 逐层查看 |
+| 列出这个文件夹中的文件 | figma_list_files，提供 project_id 或 project_path |
+| 查看指定团队的积分，注明读取时间 | figma_get_credits，提供 team |
+
+单次指定的团队优先，之后依次是当前选择、默认团队和最初登录文件所属团队。切换及默认值跨进程保存，当前选择一直有效，直到切换或恢复默认。名称完全匹配且不区分大小写。团队重名时请使用数字 ID 或团队链接。环境变量 FIGMA_WEB_IMAGE_TEAM_ID 是归属限制，不能强制覆盖网页返回的团队。
+
+### 目录数据从哪里来
+
+- 团队列表包含本机书签、已绑定文件及已验证设计页明确提供的团队。Figma 的公开 REST API 没有列出当前用户全部团队 ID 的接口。缺少团队时，在文件浏览器中打开该团队并复制网址。书签只表示本机知道该团队，不保证成员资格。
+- 默认从本机读取绑定信息。没有可用 Web 会话时可显示宿主同步过的网页快照。partial 为 true 的目录只列出了已知内容，空列表不代表团队没有文件。普通 Chrome 的快照不能用来授权上传或生图。
+- 如需从官方 REST API 获取完整的可见文件夹目录，可在 MCP 服务环境中设置 FIGMA_WEB_IMAGE_REST_TOKEN（个人访问令牌），或设置 FIGMA_WEB_IMAGE_OAUTH_TOKEN（有相应权限的私有 OAuth 应用）。两者只配置一个。读取文件夹需要 folders:read，已有 Web 会话时还需要 current_user:read 来核对账号。公共 OAuth 应用不支持 folders:read。不要向聊天发送任何令牌。
+- source 可选 auto、local、rest。auto 在有只读授权时联网，缺少授权时只返回本机数据。不会把 Web Cookie 传给 REST API，也不会从另一个账号的 REST 目录自动选文件。
+- 顶层项目可以传 project_id。嵌套文件夹使用 project_path，例如 ["101","203"]。从项目列表复制完整的 projectPath。每一层都会验证父子关系。默认返回 50 条，最多 100 条，用 nextOffset 继续读取。列出文件不会自动更改团队绑定。
+
+### 核对余额
+
+在目标团队的设计文件中打开主菜单，悬停 AI balance。核对计划名称、剩余积分和重置日。客户端如果支持浏览器读取，可让它按这个路径检查当前可见面板，再同步到本机。宿主只能使用页面可见信息，不能导入浏览器登录凭据。
+
+- live 为 true 时，剩余值来自已验证网页明确提供且与账号、团队、计划匹配的读数。此字段取决于网页版本，不保证可用。
+- source 为 browser_snapshot 时，只是 observedAt 时刻的可见读数。满 24 小时或到达记录的重置日后，剩余值返回 null。没有可验证数据也返回 null。未知不等于零。不要把多个团队的余额直接相加。
+- 企业版另可通过计划访问令牌查询用量。设置 FIGMA_WEB_IMAGE_PLAN_TOKEN（org:ai_metering_usage_read 权限）和 FIGMA_WEB_IMAGE_USAGE_EMAIL（与已登录账号对应的邮箱），再传 include_usage=true，days 为 1 到 31。usage 是该用户在整份计划中的消耗，usage.team 只统计归属当前团队的记录。用量数据可能延迟 5 至 6 小时，不能当成实时余额。教育版无需配置这些变量。
+
+### 隐私与切换保护
+
+本机 team-directory.json 仅保存团队 ID、名称、当前及默认选择。设计文件绑定与账号保存在加密会话中。可选的网页文件和积分快照在 team-snapshots 目录中单独加密。退出登录会删除快照，保留团队书签。不会把这些记录、令牌和网页原文写进诊断日志。切换团队不修改 Figma 文件或成员权限。识别不到归属、账号不一致、订阅计划变化、文件转移时会停止生图，不会自动改用其他团队。
+
+### 工具调用示例
+
+    figma_select_team  {"team":"https://www.figma.com/files/team/123456/all-folders","name":"设计部","register_only":true}
+    figma_select_team  {"team":"设计部","file_key":"https://www.figma.com/design/ExampleFile123/","set_default":true}
+    figma_get_current_team  {"verify_remote":true}
+    figma_list_projects  {"team":"设计部"}
+    figma_list_files  {"team":"设计部","project_path":["101","203"]}
+    figma_get_credits  {"team":"设计部"}
+
+当宿主已从浏览器中明确核对团队及项目归属时，可以给 figma_select_team 同时传入 register_only=true 和 browser_snapshot。必填的 project_url、project_name、file_url、file_name、observed_at 来自页面可见内容和实际读取时间。可选 remaining、monthly、reset_date 来自该文件的 AI balance。不得猜测余额、项目 ID 或文件归属。快照仅供查询，不能代替正式绑定。
+
+目录与用量参见 Figma 官方 [Folders](https://developers.figma.com/docs/rest-api/folders-endpoints/) 和 [AI usage](https://developers.figma.com/docs/rest-api/ai-usage-endpoints/) 文档。
 
 ## 不使用积分的检查
 
@@ -275,6 +333,8 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 默认跳过需要真实系统密钥库的测试。若要连同它们一起运行，设置环境变量 TEST_SYSTEM_VAULT=1。它们只使用随机临时目录和合成数据，并在结束后清理创建的密钥。所有 Figma 接口均由测试替身提供，不发出真实生图请求。
 
 ## 版本记录
+
+0.5.0 增加六项团队工具，支持绑定专用文件、默认与单次切换、分层文件夹、目录及余额快照和可选的计划用量查询。
 
 0.4.0 增加生成历史和本地找回、重复请求保护、网页兼容性检查、进度通知、九种画幅、输出目录以及多图预览排序。
 

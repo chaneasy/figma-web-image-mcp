@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { pageContext } from "./team-context.mjs";
 import {
   ASPECT_RATIOS, DEFAULTS, MODELS, FIGMA_ORIGIN, apiSettings, designFileKey, validId, validVersion, validateFileKey,
 } from "./config.mjs";
@@ -186,11 +187,9 @@ function identity(options, fileKey) {
   if (users.some(user => user.id !== userId) || (analyticsId != null && analyticsId !== userId)) {
     return { issue: "IDENTITY_CONFLICT" };
   }
-  const teamId = file?.team_id ?? file?.teamId ?? options.page_load_team_id ?? options.team_id;
   const version = options.client_version ?? options.clientVersion;
   return {
     userId,
-    ...(validId(teamId) && { teamId }),
     ...(validVersion(version) && { clientVersion: version }),
   };
 }
@@ -226,14 +225,18 @@ export async function probeSession(snapshot) {
   if (snapshot.api?.userId && api.userId !== snapshot.api.userId) {
     return verdict(false, "ACCOUNT_MISMATCH");
   }
-  // Keep account and team identifiers out of the public MCP result.
-  snapshot.api = apiSettings({ ...snapshot.api, ...api });
-  // Reference uploads belong to the verified file's plan. Never use a plan from
-  // a different account, a guessed identifier or an unverified page.
-  const planId = page?.plan_id ?? page?.editing_file?.folder?.plan_id ?? page?.editing_file?.team_user?.plan_id;
-  if (typeof planId === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(planId)) {
-    snapshot.api.planId = planId;
-  }
+  const view = pageContext(page, snapshot.fileKey);
+  if (view.issue) return { ...verdict(null, "IDENTITY_UNCONFIRMED"), issue:view.issue };
+  const pinned = process.env.FIGMA_WEB_IMAGE_TEAM_ID?.trim();
+  const expected = snapshot.expectedTeamId ?? snapshot.api?.teamId ?? pinned;
+  if ((expected || pinned) && (!view.matched || !view.teamId)) return verdict(null, "TEAM_UNCONFIRMED");
+  if ((expected && view.teamId !== expected) || (pinned && view.teamId !== pinned)) return verdict(false, "TEAM_MISMATCH");
+  if (snapshot.expectedPlanId && snapshot.expectedPlanId !== view.planId) return verdict(false, "TEAM_PLAN_CHANGED");
+  // Rebuild file-specific settings. Switching teams must drop the old team and plan.
+  snapshot.api = apiSettings({...api, teamId:view.teamId, clientVersion:api.clientVersion ?? snapshot.api?.clientVersion});
+  if (view.planId) snapshot.api.planId = view.planId;
+  if (view.balance?.userId !== api.userId) delete view.balance;
+  snapshot.view = view;
   return verdict(true, "SIGNED_IN_USER");
 }
 
@@ -280,7 +283,8 @@ export async function inspectCompatibility(snapshot) {
   progress("verify", "正在只读检查登录身份、设计页结构和参考图上下文");
   const probe = await probeSession(snapshot);
   const schemaIssue = ["BOOTSTRAP_MISSING", "SESSION_CONTEXT_MISSING"].includes(probe.issue);
-  const code = schemaIssue ? "WEB_SCHEMA_CHANGED" : probe.valid === false ? "REAUTH_REQUIRED" :
+  const code = probe.issue === "TEAM_CONTEXT_CONFLICT" ? probe.issue : probe.reason.startsWith("TEAM_") ? probe.reason :
+    schemaIssue ? "WEB_SCHEMA_CHANGED" : probe.valid === false ? "REAUTH_REQUIRED" :
     probe.valid !== true ? probe.reason : snapshot.api?.planId ? "PAGE_COMPATIBLE" : "REFERENCE_CONTEXT_MISSING";
   const generation = probe.valid === true;
   return {code, probe, textReady: generation, referencesReady: generation && Boolean(snapshot.api?.planId),
