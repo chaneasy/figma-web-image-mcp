@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img">
+  <title>Figma 网页生图</title>
+  <defs>
+    <linearGradient id="fwcd-ridge" gradientUnits="userSpaceOnUse" x1="38" y1="51" x2="31" y2="83">
+      <stop offset="0" stop-color="#7773FF"/>
+      <stop offset="1" stop-color="#3931B5"/>
+    </linearGradient>
+    <linearGradient id="fwcd-sky" gradientUnits="userSpaceOnUse" x1="68" y1="48" x2="60" y2="82">
+      <stop offset="0" stop-color="#98E2FF"/>
+      <stop offset="0.54" stop-color="#639FFC"/>
+      <stop offset="1" stop-color="#3868EB"/>
+    </linearGradient>
+    <linearGradient id="fwcd-mint" gradientUnits="userSpaceOnUse" x1="75" y1="6" x2="79" y2="33">
+      <stop offset="0" stop-color="#38D8FA"/>
+      <stop offset="1" stop-color="#82FBC1"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fwcd-ridge)" d="M11 50C28 48 39 61.8 53 64.5L61 66V85H25A14 14 0 0 1 11 71Z"/>
+  <path fill="url(#fwcd-sky)" d="M20 85C33.5 78.2 43.9 72.1 53 64.5C62.2 56.8 67.6 48 74.2 48C78.4 48 81.7 50.7 85 54V71A14 14 0 0 1 71 85Z"/>
+  <path fill="none" stroke="#ADB8FF" stroke-width="7.75" stroke-linecap="round" d="M61.5 13H25A14 14 0 0 0 11 27V71A14 14 0 0 0 25 85H71A14 14 0 0 0 85 71V35"/>
+  <path fill="url(#fwcd-mint)" d="M75.6 7.1Q76.5 4.4 77.4 7.1C79.2 13.7 81.3 16.7 87 18.6Q89.6 19.5 87 20.4C81.3 22.3 79.2 25.3 77.4 31.9Q76.5 34.6 75.6 31.9C73.8 25.3 71.7 22.3 66 20.4Q63.4 19.5 66 18.6C71.7 16.7 73.8 13.7 75.6 7.1Z"/>
+</svg>

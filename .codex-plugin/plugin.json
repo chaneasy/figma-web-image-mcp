@@ -1,0 +1,31 @@
+{
+  "name": "codex-figma-web-image",
+  "version": "0.4.0",
+  "description": "Figma web image generation with local recovery, compatibility checks, progress, aspect ratios, output preferences and ordered reference previews.",
+  "author": {
+    "name": "Personal Local Plugin"
+  },
+  "interface": {
+    "displayName": "Figma 网页生图（个人版）",
+    "shortDescription": "预览参考图、选画幅、查看进度和找回本机结果",
+    "longDescription": "支持 macOS、Windows 和 Linux 桌面。按顺序预览和组合 1 至 8 张参考图，选择画幅和保存目录。生图前只读检查设计页，生成时报告阶段。默认保留本机历史和短期 PNG 副本，拦截五分钟内的相同请求。支持关闭或清空历史。实际生图消耗 Figma AI 积分。",
+    "developerName": "Personal Local Plugin",
+    "category": "Creativity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "检查 Figma 生图环境，不登录、不上传、不生图。",
+      "查看最近的 Figma 生成记录和进度。",
+      "用 Figma 生成一张 16:9 的海边日落照片。"
+    ],
+    "logo": "./assets/logo.svg",
+    "logoDark": "./assets/logo-dark.svg",
+    "composerIcon": "./assets/composer-icon.svg",
+    "composerIconDark": "./assets/composer-icon-dark.svg"
+  },
+  "mcpServers": "./mcp.json",
+  "skills": "./skills"
+}
