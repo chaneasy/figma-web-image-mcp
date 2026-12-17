@@ -4,14 +4,14 @@
 
 ## 快速开始
 
-这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。npm 版提供 20 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
+这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。GitHub 0.5.0 版提供 20 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 的专用技能、图标和插件界面通过 ZIP 分发。两种安装方式共享同一系统用户的数据目录，建议在一个客户端只启用一种。
 
-### 从 npm 安装
+### 从 GitHub 安装团队版
 
-从 npm 安装时请核对名称和版本号。若注册表尚未提供该版本，可从下方的 GitHub 仓库或本地安装包安装。
+0.5.0 通过 GitHub 分发，需要本机安装 Git。npm 注册表的 0.4.0 包含 14 个工具，不含本次新增的六个团队工具。使用下列命令固定安装团队版。
 
 ```sh
-npm install --global figma-web-image-mcp@0.5.0
+npm install --global git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.5.0
 figma-web-image-mcp --version
 figma-web-image-mcp --doctor
 ```
@@ -23,7 +23,7 @@ figma-web-image-mcp --doctor
   "mcpServers": {
     "figma-web-image": {
       "command": "npx",
-      "args": ["-y", "figma-web-image-mcp@0.5.0"]
+      "args": ["-y", "git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.5.0"]
     }
   }
 }
@@ -40,16 +40,7 @@ codex mcp add figma-web-image -- figma-web-image-mcp
 也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
 
 ```sh
-codex mcp add figma-web-image -- npx -y figma-web-image-mcp@0.5.0
-```
-
-### 从 GitHub 安装
-
-以下命令通过 Git 安装仓库主分支的版本，适用于尚未同步 npm 的更新。
-
-```sh
-npm install --global git+https://github.com/chaneasy/figma-web-image-mcp.git
-figma-web-image-mcp --doctor
+codex mcp add figma-web-image -- npx -y git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.5.0
 ```
 
 ### 离线安装或从源码运行
