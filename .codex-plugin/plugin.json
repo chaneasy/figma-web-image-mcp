@@ -1,6 +1,6 @@
 {
   "name": "codex-figma-web-image",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Figma web image generation with local recovery, compatibility checks, progress, aspect ratios, output preferences and ordered reference previews.",
   "author": {
     "name": "Personal Local Plugin"

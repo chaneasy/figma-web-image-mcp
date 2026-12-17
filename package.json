@@ -1,18 +1,10 @@
 {
   "name": "figma-web-image-mcp",
-  "version": "0.8.0",
+  "version": "0.8.1",
+  "private": true,
   "description": "Unofficial stdio MCP server for Figma web image generation, ordered reference previews and local result recovery.",
   "license": "UNLICENSED",
   "type": "module",
-  "bin": {
-    "figma-web-image-mcp": "server/index.mjs"
-  },
-  "files": [
-    "server/*.mjs",
-    "server/image-codec-mac.js",
-    "server/image-codec.ps1",
-    "server/image-codec.py"
-  ],
   "engines": {
     "node": ">=22"
   },
@@ -20,17 +12,6 @@
     "start": "node server/index.mjs",
     "doctor": "node server/index.mjs --doctor",
     "test": "node --test test/plugin.test.mjs test/cli.test.mjs test/teams.test.mjs"
-  },
-  "keywords": [
-    "mcp",
-    "mcp-server",
-    "stdio",
-    "figma",
-    "image-generation",
-    "reference-images"
-  ],
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
   },
   "repository": {
     "type": "git",

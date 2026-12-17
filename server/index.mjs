@@ -241,7 +241,7 @@ if (!args.length || (args.length === 1 && args[0] === "--stdio")) {
 } else if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log([
     PLUGIN_NAME + " " + PLUGIN_VERSION + " · Figma 网页生图 MCP 服务（非官方）",
-    "用法  " + PLUGIN_NAME + " [--stdio | --doctor | --version | --help]",
+    "用法  node server/index.mjs [--stdio | --doctor | --version | --help]",
     "  --stdio     通过标准输入输出提供 MCP 服务（默认）",
     "  --doctor    检查本机环境，不登录、不生图",
     "  --version   显示版本号",
@@ -253,7 +253,7 @@ if (!args.length || (args.length === 1 && args[0] === "--stdio")) {
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = report.ok ? 0 : 1;
 } else {
-  console.error("参数无效，请使用 " + PLUGIN_NAME + " --help 查看可用选项。");
+  console.error("参数无效，请使用 node server/index.mjs --help 查看可用选项。");
   process.exitCode = 2;
 }
 

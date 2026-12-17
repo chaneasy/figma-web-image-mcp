@@ -17,7 +17,7 @@ node_modules/
 /operation.lock
 /generation-history/
 
-# Local npm release artifacts and configuration
+# Local archives and configuration
 *.tgz
 .npmrc
 .env

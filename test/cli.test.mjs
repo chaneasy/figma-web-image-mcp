@@ -8,19 +8,33 @@ import { spawnSync } from 'node:child_process';
 import { PLUGIN_NAME, PLUGIN_VERSION } from '../server/config.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const entry = path.join(root, pkg.bin[PLUGIN_NAME]);
+const readJson = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+const pkg = readJson('package.json');
+const entry = path.join(root, 'server/index.mjs');
 function run(args, input = '') {
   return spawnSync(process.execPath, [entry, ...args], {cwd:os.tmpdir(),input,encoding:'utf8',timeout:10000});
 }
 
-test('npm entry and version agree with the plugin and CLI flags exit cleanly', () => {
+test('the Git marketplace launches the bundled server directly with Node', () => {
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.publishConfig, undefined);
+  const market = readJson('.agents/plugins/marketplace.json');
+  const plugin = readJson('.codex-plugin/plugin.json');
+  assert.equal(market.name, PLUGIN_NAME);
+  const listing = market.plugins.find(item => item.name === plugin.name);
+  assert.deepEqual(listing.source, {source: 'local', path: './'});
+  const server = readJson(plugin.mcpServers).mcpServers['figma-web-image'];
+  assert.equal(server.command, 'node');
+  assert.deepEqual(server.args, ['${PLUGIN_ROOT}/server/index.mjs']);
+});
+
+test('server version agrees with project metadata and CLI flags exit cleanly', () => {
   assert.equal(pkg.name, PLUGIN_NAME);
   assert.equal(pkg.version, PLUGIN_VERSION);
   assert(fs.readFileSync(entry,'utf8').startsWith('#!/usr/bin/env node\n'));
   if (process.platform !== 'win32') fs.accessSync(entry,fs.constants.X_OK);
   assert.equal(run(['--version']).stdout.trim(), PLUGIN_VERSION);
-  assert.match(run(['--help']).stdout,/--doctor/);
+  assert.match(run(['--help']).stdout,/node server\/index\.mjs .*--doctor/);
   const bad = run(['--unknown']);
   assert.equal(bad.status,2);
   assert.equal(bad.stdout,'');
