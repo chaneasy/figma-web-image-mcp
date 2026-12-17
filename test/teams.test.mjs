@@ -6,11 +6,12 @@ import os from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {callTool} from '../server/tools.mjs';
-import {activeSession, prepareLoginBindings, teamTools} from '../server/teams.mjs';
+import {activeSession, generationSession, prepareLoginBindings, teamTools} from '../server/teams.mjs';
+import {startSelection,confirmTeam} from '../server/generation-selection.mjs';
 import {beginLogin, pendingLogin, saveSession, loadSession,clearSessionFiles} from '../server/session-store.mjs';
 import {getPaths, DEFAULTS} from '../server/config.mjs';
 import {removeKey} from '../server/session-crypto.mjs';
-import {probeSession} from '../server/figma-api.mjs';
+import {probeSession,inspectCompatibility} from '../server/figma-api.mjs';
 import {dailyUsage} from '../server/team-api.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -40,6 +41,12 @@ afterEach(()=>{
   fs.rmSync(dir,{recursive:true,force:true});
 });
 async function run(name,args={}) {return JSON.parse((await callTool('figma_'+name,args)).content[0].text);}
+async function choose(team, project_id='300') {
+  const {selection_id}=await run('list_teams',{for_generation:true});
+  const result=await run('list_projects',{team,selection_id});
+  assert(result.projects.some(item=>item.id===project_id));
+  return {team,selection_id,project_id,project_confirmed:true};
+}
 async function login() {
   hasKey=true;
   const source=snapshot();
@@ -59,6 +66,8 @@ test('six team tools are registered, listed and usable before Web login',async()
   const out=spawnSync(process.execPath,['server/index.mjs'],{cwd:root,input:JSON.stringify(msg)+'\n',encoding:'utf8'});
   const list=JSON.parse(out.stdout).result.tools;
   assert.equal(list.length,20);
+  assert.deepEqual(list.find(t=>t.name==='figma_generate_image').inputSchema.required,
+    ['prompt','selection_id','team','project_id','project_confirmed']);
   for(const tool of teamTools)assert(list.some(t=>t.name===tool.name));
   assert.equal((await run('list_teams')).total,0);
   for (const [url,name] of [['https://www.figma.com/files/team/'+A+'/all-folders?fuid=99','Studio'],['https://www.figma.com/files/125/team/'+B+'/recent','Beta']]) {
@@ -124,6 +133,100 @@ test('optional directory access handles denial, rate limiting and non-JSON witho
   }
 });
 
+test('only a listed team followed by an explicitly confirmed project can authorize one request',()=>{
+  const source={...snapshot(),view:{projectId:'300'}};
+  const selection_id=startSelection(source,[{id:A}]);
+  const args={selection_id,team:A,project_id:'300',project_confirmed:true};
+  const attempt=overrides=>()=>generationSession(source,{...args,...overrides});
+  assert.throws(attempt({selection_id:undefined}),{code:'TEAM_CONFIRMATION_REQUIRED'});
+  assert.throws(attempt({}),{code:'TEAM_CONFIRMATION_REQUIRED'});
+  assert.throws(()=>confirmTeam(source,selection_id,B),{code:'TEAM_MISMATCH'});
+  confirmTeam(source,selection_id,A)([{id:'300'}]);
+  for (const project_confirmed of [false,undefined,'true']) {
+    assert.throws(attempt({project_confirmed}),{code:'PROJECT_CONFIRMATION_REQUIRED'});
+  }
+  assert.throws(attempt({team:B}),{code:'TEAM_MISMATCH'});
+  assert.throws(attempt({project_id:'301'}),{code:'PROJECT_MISMATCH'});
+  assert.equal(attempt({})().expectedProjectId,'300');
+  assert.throws(attempt({allow_repeat:true}),{code:'SELECTION_EXPIRED'});
+  assert.equal(fetch.mock.callCount(),0);
+});
+
+test('changed, missing or conflicting project evidence blocks the live preflight',async()=>{
+  for (const [fields,code] of [[{folder_id:'301'},'PROJECT_MISMATCH'],[{},'PROJECT_UNCONFIRMED'],
+    [{folder:{id:'300'},folder_id:'301'},'PROJECT_UNCONFIRMED']]) {
+    fetch.mock.mockImplementation(()=>page(A,{editing_file:{key:keyA,team_id:A,...fields}}));
+    const report=await inspectCompatibility({...snapshot(),expectedProjectId:'300'});
+    assert.equal(report.code,code);assert.equal(report.textReady,false);assert.equal(report.referencesReady,false);
+  }
+  assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
+});
+
+test('selection expires on timeout and cannot cross accounts or logins',t=>{
+  const source={...snapshot(),createdAt:'login-one'};
+  const now=Date.now();
+  const clock=t.mock.method(Date,'now',()=>now);
+  for(const replacement of [{createdAt:'login-two'},{api:{userId:'999'}}]) {
+    const id=startSelection(source,[{id:A}]);
+    assert.throws(()=>confirmTeam({...source,...replacement},id,A),{code:'SELECTION_EXPIRED'});
+  }
+  const id=startSelection(source,[{id:A}]);
+  clock.mock.mockImplementation(()=>now+30*60_000);
+  assert.throws(()=>confirmTeam(source,id,A),{code:'SELECTION_EXPIRED'});
+});
+
+test('an unbound team can show the project of a user-supplied file without changing the binding',vault,async()=>{
+  await login();
+  const {selection_id}=await run('list_teams',{for_generation:true});
+  const args={team:B,selection_id};
+  assert.deepEqual((await run('list_projects',args)).projects,[]);
+  const file_key='https://www.figma.com/design/'+keyB+'/test';
+  fetch.mock.mockImplementation(()=>page(B));
+  const report=await run('list_projects',{...args,file_key});
+  assert.equal(report.source,'verified_design_page');
+  assert.equal(report.projects[0].id,'300');assert.equal(report.projects[0].fileKey,keyB);
+  assert.equal((await run('get_current_team')).current.id,A);
+  assert.equal((await run('list_teams')).teams.find(t=>t.id===B).bound,false);
+  assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
+  fetch.mock.mockImplementation((_url,opts)=>opts.method==='GET'?page(B):Response.json({base64_image:png}));
+  const result=await run('generate_image',{...args,project_id:'300',project_confirmed:true,file_key,
+    prompt:'one-time file',project_dir:dir});
+  assert.equal(result.teamId,B);assert.equal(result.projectId,'300');
+  assert.equal((await run('get_current_team')).current.id,A);
+});
+
+test('a different project uses its own design for one request and rechecks its live folder before upload',vault,async()=>{
+  await login();
+  process.env.FIGMA_WEB_IMAGE_REST_TOKEN='directory-only';
+  const key='TemporaryDesignKey';
+  const posts=[];
+  let liveFolder='300';
+  fetch.mock.mockImplementation((url,opts)=>{
+    if (url.endsWith('/v1/me')) return Response.json({id:'125'});
+    if (url.endsWith('/teams/'+A+'/folders')) return Response.json({name:'Studio',folders:[
+      {id:'300',name:'Project',parent_folder_id:null},{id:'301',name:'Other',parent_folder_id:null}]});
+    if (opts.method==='GET') {
+      assert(url.includes('/design/'+key+'/'));
+      return page(A,{file_key:key,editing_file:{key,team_id:A,folder:{id:liveFolder}}});
+    }
+    posts.push([url,opts.headers['x-figma-file-key']]);
+    return Response.json({base64_image:png});
+  });
+  const args={prompt:'one-time project',project_dir:dir};
+  const missing=await run('generate_image',{...args,...await choose(A,'301')});
+  assert.equal(missing.code,'PROJECT_FILE_REQUIRED');
+  const file=path.join(dir,'sample.png');fs.writeFileSync(file,Buffer.from(png,'base64'));
+  const moved=await run('generate_image',{...args,...await choose(A,'301'),file_key:key,reference_images:[file]});
+  assert.equal(moved.code,'PROJECT_MISMATCH');assert.equal(moved.details.generationSubmitted,false);
+  assert.deepEqual(posts,[]);
+  liveFolder='301';
+  const result=await run('generate_image',{...args,...await choose(A,'301'),file_key:key});
+  assert.equal(result.projectId,'301');assert.equal(result.teamId,A);
+  assert.deepEqual(posts,[[DEFAULTS.endpoint,key]]);
+  const {current}=await run('get_current_team');
+  assert.equal(current.projectId,'300');assert.equal(current.fileKey,keyA);
+});
+
 test('switches and default are persistent, one-shot routing uses only the selected team and does not change settings',vault,async()=>{
   await login();
   const teams=await run('list_teams');assert.equal(teams.total,2);
@@ -138,9 +241,17 @@ test('switches and default are persistent, one-shot routing uses only the select
     if(opts.method==='GET')return page(url.includes(keyA)?A:B);
     assert.equal(url,DEFAULTS.endpoint);posts.push(opts.headers);return Response.json({base64_image:png});
   });
-  const one=await run('generate_image',{team:'Studio',prompt:'one',project_dir:dir});
+  const bypass=await run('generate_image',{prompt:'one',team:A,project_dir:dir,allow_repeat:true});
+  assert.equal(bypass.code,'TEAM_CONFIRMATION_REQUIRED');assert.equal(bypass.details.generationSubmitted,false);
+  assert.equal((await run('generation_history')).count,0);
+  const first={...await choose(A),prompt:'one',project_dir:dir};
+  assert.equal((await run('generate_image',{...first,project_confirmed:false})).code,'PROJECT_CONFIRMATION_REQUIRED');
+  assert.equal((await run('generate_image',{...first,team:B})).code,'TEAM_MISMATCH');
+  const one=await run('generate_image',first);
+  assert.equal(one.projectId,'300');
+  assert.equal((await run('generate_image',{...first,allow_repeat:true})).code,'SELECTION_EXPIRED');
   assert.equal(one.teamId,A);assert.equal((await run('get_current_team')).current.id,B);
-  const next=await run('generate_image',{prompt:'two',project_dir:dir});assert.equal(next.teamId,B);
+  const next=await run('generate_image',{...await choose(B),prompt:'two',project_dir:dir});assert.equal(next.teamId,B);
   assert.deepEqual(posts.map(h=>[h['x-figma-team-id'],h['x-figma-file-key']]),[[A,keyA],[B,keyB]]);
   assert.equal((await run('select_team',{use_default:true})).team.id,A);
   const data=fs.readFileSync(path.join(dir,'team-directory.json'),'utf8');assert(!data.includes(keyB)&&!data.includes(planA));
@@ -151,14 +262,26 @@ test('switches and default are persistent, one-shot routing uses only the select
 test('an unbound, moved, conflicted or reassigned file never silently falls back to another team',vault,async()=>{
   await login();
   const args={prompt:'no charge',project_dir:dir};
-  assert.equal((await run('generate_image',{...args,team:B})).code,'TEAM_FILE_REQUIRED');
+  const {selection_id}=await run('list_teams',{for_generation:true});
+  assert.deepEqual((await run('list_projects',{team:B,selection_id})).projects,[]);
+  assert.equal((await run('generate_image',{...args,team:B,selection_id,project_id:'300',project_confirmed:true})).code,'PROJECT_MISMATCH');
   assert.equal((await run('select_team',{team:B,file_key:keyA})).code,'TEAM_MISMATCH');
   assert.equal((await run('get_current_team')).current.id,A);
   for(const [extra,code] of [[{editing_file:{key:keyA,team_id:B}},'TEAM_MISMATCH'],[{editing_file:{key:keyA}},'TEAM_UNCONFIRMED'],
     [{team_id:B},'TEAM_CONTEXT_CONFLICT'],[{plan_id:planB},'TEAM_PLAN_CHANGED'],[{user_data:{id:'999'}},'REAUTH_REQUIRED']]) {
     fetch.mock.mockImplementation(()=>page(A,extra));
-    const result=await run('generate_image',args);assert.equal(result.code,code);assert.equal(result.details.generationSubmitted,false);
+    const result=await run('generate_image',{...args,...await choose(A)});assert.equal(result.code,code);assert.equal(result.details.generationSubmitted,false);
   }
+  assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
+});
+
+test('supplying the same file cannot bypass plan checks but explicit rebinding can update the plan',vault,async()=>{
+  await login();
+  fetch.mock.mockImplementation(()=>page(A,{plan_id:planB}));
+  const result=await run('generate_image',{...await choose(A),prompt:'test',project_dir:dir,file_key:keyA});
+  assert.equal(result.code,'TEAM_PLAN_CHANGED');
+  assert.equal((await run('select_team',{team:A,file_key:keyA})).ready,true);
+  assert.equal(activeSession(loadSession(),A).expectedPlanId,planB);
   assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
 });
 

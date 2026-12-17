@@ -1,5 +1,5 @@
 import { clearObservations } from "./team-snapshots.mjs";
-import { activeSession, handleTeam, loginTeamId, prepareLoginBindings, teamTools } from "./teams.mjs";
+import { activeSession, generationSession, handleTeam, loginTeamId, prepareLoginBindings, teamTools } from "./teams.mjs";
 import { checkEnvironment } from "./doctor.mjs";
 import * as managedBrowser from "./browser.mjs";
 import path from "node:path";
@@ -62,6 +62,8 @@ function verificationHint(probe) {
   const hints = {
     TEAM_MISMATCH: "文件与所选团队不一致，请重新绑定正确的设计文件。",
     TEAM_UNCONFIRMED: "网页没有明确的团队归属，已阻止提交。",
+    PROJECT_UNCONFIRMED: "设计页未能明确文件所属项目，请核对项目和设计文件。",
+    PROJECT_MISMATCH: "设计文件不属于已确认的项目，请核对文件是否已移动。",
     TEAM_PLAN_CHANGED: "该文件的订阅计划已变化，请确认后重新绑定。",
     TEAM_CONTEXT_CONFLICT: "网页中的团队或计划信息冲突，已阻止提交。",
     FILE_MISMATCH: "当前设计文件与指定文件不一致。请在专用窗口打开原来的设计链接。",
@@ -165,13 +167,16 @@ async function handleCompatibility() {
 }
 
 async function handleGenerate(args) {
-  const keys = ["prompt","team","width","height","aspect_ratio","model","output_path","project_dir","reference_images",
+  const keys = ["prompt","team","project_id","project_confirmed","selection_id","file_key","width","height","aspect_ratio","model","output_path","project_dir","reference_images",
     "reference_order","preview_id","allow_repeat"];
   if (!args || typeof args !== "object" || Object.keys(args).some(k => !keys.includes(k)) ||
       (args.allow_repeat !== undefined && typeof args.allow_repeat !== "boolean")) {
     return errorResult("INVALID_ARGUMENTS", "生图参数不正确。本次未发送请求。", {generationSubmitted:false});
   }
   const input = validateGeneration(args);
+  let snapshot;
+  try { snapshot = generationSession(loadSession(), args); }
+  catch (error) { return errorResult(error.code || "PLUGIN_ERROR", error.message, {generationSubmitted:false}); }
   const preferences = readSettings();
   const source = args.model === undefined ? "settings" : "override";
   const referenceCount = input.reference_images?.length ?? 0;
@@ -183,7 +188,6 @@ async function handleGenerate(args) {
     try {
       progress("preflight", "正在检查会话和保存位置");
       stage("session", { width:input.width, height:input.height, model:input.model, source, referenceCount });
-      const snapshot = activeSession(loadSession(), args.team);
       stage("output");
       let directory = preferences.outputDirectory;
       if (args.output_path === undefined && !directory && args.project_dir !== undefined) {
@@ -216,7 +220,7 @@ async function handleGenerate(args) {
       progress("complete", saved.output_path ? "图片已生成并保存" : "已生成，未能写入目标位置，请保留预览");
       const response = textResult({
         ok:Boolean(saved.output_path), generated:true, doNotRetry:true, ...saved,
-        teamId:snapshot.api.teamId, historyId:history?.id, historyWarning, status:result.status, elapsedMs:result.elapsedMs, model:result.model, source, referenceCount,
+        teamId:snapshot.api.teamId, projectId:snapshot.view.projectId, historyId:history?.id, historyWarning, status:result.status, elapsedMs:result.elapsedMs, model:result.model, source, referenceCount,
         ...(result.referenceCleanupFailed && {referenceCleanupFailed:true,
           referenceWarning:"图像已生成，但临时附件可能未全部移除。请勿重发生图。"}),
         requestedSize:{width:result.requestedWidth, height:result.requestedHeight},

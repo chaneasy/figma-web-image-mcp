@@ -1,6 +1,6 @@
 {
   "name": "figma-web-image-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Unofficial stdio MCP server for Figma web image generation, ordered reference previews and local result recovery.",
   "license": "UNLICENSED",
   "type": "module",

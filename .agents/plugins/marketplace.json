@@ -1,0 +1,12 @@
+{
+  "name": "figma-web-image-mcp",
+  "interface": { "displayName": "Figma 网页生图" },
+  "plugins": [
+    {
+      "name": "codex-figma-web-image",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Creativity"
+    }
+  ]
+}

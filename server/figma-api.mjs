@@ -232,6 +232,8 @@ export async function probeSession(snapshot) {
   if ((expected || pinned) && (!view.matched || !view.teamId)) return verdict(null, "TEAM_UNCONFIRMED");
   if ((expected && view.teamId !== expected) || (pinned && view.teamId !== pinned)) return verdict(false, "TEAM_MISMATCH");
   if (snapshot.expectedPlanId && snapshot.expectedPlanId !== view.planId) return verdict(false, "TEAM_PLAN_CHANGED");
+  if (snapshot.expectedProjectId && !view.projectId) return verdict(null, "PROJECT_UNCONFIRMED");
+  if (snapshot.expectedProjectId && snapshot.expectedProjectId !== view.projectId) return verdict(false, "PROJECT_MISMATCH");
   // Rebuild file-specific settings. Switching teams must drop the old team and plan.
   snapshot.api = apiSettings({...api, teamId:view.teamId, clientVersion:api.clientVersion ?? snapshot.api?.clientVersion});
   if (view.planId) snapshot.api.planId = view.planId;
@@ -283,7 +285,7 @@ export async function inspectCompatibility(snapshot) {
   progress("verify", "正在只读检查登录身份、设计页结构和参考图上下文");
   const probe = await probeSession(snapshot);
   const schemaIssue = ["BOOTSTRAP_MISSING", "SESSION_CONTEXT_MISSING"].includes(probe.issue);
-  const code = probe.issue === "TEAM_CONTEXT_CONFLICT" ? probe.issue : probe.reason.startsWith("TEAM_") ? probe.reason :
+  const code = probe.issue === "TEAM_CONTEXT_CONFLICT" ? probe.issue : /^(TEAM|PROJECT)_/.test(probe.reason) ? probe.reason :
     schemaIssue ? "WEB_SCHEMA_CHANGED" : probe.valid === false ? "REAUTH_REQUIRED" :
     probe.valid !== true ? probe.reason : snapshot.api?.planId ? "PAGE_COMPATIBLE" : "REFERENCE_CONTEXT_MISSING";
   const generation = probe.valid === true;

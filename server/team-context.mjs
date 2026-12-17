@@ -13,7 +13,8 @@ export function pageContext(page, fileKey) {
   const teamIds = unique([file.team_id, file.teamId, folder.team_id, team.id, page.page_load_team_id, page.team_id]);
   const plans = unique([page.plan_id, folder.plan_id, file.team_user?.plan_id]);
   const teamId = teamIds[0];
-  const projectId = folder.id ?? file.folder_id ?? file.project_id;
+  const projectIds = unique([file.folder?.id, file.folder_id, file.project?.id, file.project_id]);
+  const projectId = projectIds.length === 1 ? projectIds[0] : undefined;
   const planId = typeof plans[0] === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(plans[0]) ? plans[0] : undefined;
   const matched = [file.key,file.file_key,page.file_key].includes(fileKey);
   if (teamIds.length > 1 || plans.length > 1) return {issue:'TEAM_CONTEXT_CONFLICT'};

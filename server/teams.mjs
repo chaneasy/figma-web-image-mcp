@@ -6,6 +6,7 @@ import { loadSession, readSessionStatus, saveBindings, previousBindings } from '
 import { probeSession } from './figma-api.mjs';
 import { observations, saveObservation, snapshotSchema } from './team-snapshots.mjs';
 import { cleanLabel } from './team-context.mjs';
+import { startSelection, confirmTeam, consumeSelection } from './generation-selection.mjs';
 import { directoryConfigured, checkDirectoryAccount, directoryPage, dailyUsage } from './team-api.mjs';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
@@ -101,15 +102,19 @@ function pinned(id) {
   const pin=process.env.FIGMA_WEB_IMAGE_TEAM_ID?.trim();
   if (pin && pin!==id) fail('TEAM_MISMATCH','当前环境配置锁定了其他团队，未切换或提交生图。');
 }
-function forTeam(snapshot,id,explicitFile) {
+function forTeam(snapshot,id,explicitFile,{rebind=false,projectId}={}) {
   pinned(id);
   if (!validId(snapshot?.api?.userId)) fail('FIGMA_LOGIN_REQUIRED','请先完成 Web MCP 登录，再验证团队设计文件。');
   const bound=bindings(snapshot).get(id);
   if (!explicitFile && !bound) fail('TEAM_FILE_REQUIRED','该团队尚未绑定设计文件。请提供该团队的设计链接，未使用其他团队代替。');
+  if (!explicitFile && projectId && bound.projectId!==projectId) {
+    fail('PROJECT_FILE_REQUIRED','请用 figma_list_files 查看所选项目，或提供该项目的设计文件链接。本次不会更改绑定。');
+  }
+  const fileKey=explicitFile || bound.fileKey;
   // Construct a fresh request context. Never carry plan, client or team headers between files.
   return {version:snapshot.version, browser:snapshot.browser, cookies:snapshot.cookies,
-    fileKey:explicitFile || bound.fileKey, api:{userId:snapshot.api.userId}, expectedTeamId:id,
-    expectedPlanId:explicitFile ? undefined : bound.planId};
+    fileKey, api:{userId:snapshot.api.userId}, expectedTeamId:id, expectedProjectId:projectId,
+    expectedPlanId:!rebind && fileKey===bound?.fileKey ? bound.planId : undefined};
 }
 export function loginTeamId() {
   const data=readDirectory();
@@ -123,6 +128,12 @@ export function activeSession(snapshot, team) {
   const id=resolve(data,snapshot,team);
   if (!data.currentId && !data.defaultId && team===undefined && !snapshot.bindings?.length && !snapshot.api?.userId) return snapshot;
   return forTeam(snapshot,id);
+}
+export function generationSession(snapshot,args) {
+  consumeSelection(snapshot,args);
+  const key=args.file_key===undefined ? undefined : validateFileKey(args.file_key);
+  if (args.file_key!==undefined && !key) invalid();
+  return forTeam(snapshot,args.team,key,{projectId:args.project_id});
 }
 export function prepareLoginBindings(snapshot) {
   const data=readDirectory();
@@ -161,7 +172,7 @@ async function select(data,snapshot,args) {
   if (!infer && args.file_key!==undefined) {
     const key=validateFileKey(args.file_key);
     if (!key) invalid();
-    verified=await verify(forTeam(snapshot,id,key));
+    verified=await verify(forTeam(snapshot,id,key,{rebind:true}));
   } else if (!infer && !args.register_only && bindings(snapshot).has(id)) {
     verified=await verify(forTeam(snapshot,id));
   }
@@ -190,6 +201,14 @@ async function select(data,snapshot,args) {
 async function projects(data,snapshot,args,files) {
   const id=resolve(data,snapshot,args.team);
   const team=info(data,snapshot,id);
+  if (args.file_key!==undefined) {
+    if (!args.selection_id || args.project_id || args.project_path || args.source || args.offset || args.limit) invalid();
+    const checked=await verify(forTeam(snapshot,id,validateFileKey(args.file_key)));
+    const {projectId,projectName,fileName}=checked.view;
+    if (!projectId) fail('PROJECT_UNCONFIRMED','该设计页没有明确的项目归属。请核对链接或提供同一项目的其他设计文件。');
+    return {ok:true,source:'verified_design_page',partial:true,team,total:1,nextOffset:null,
+      projects:[{id:projectId,name:projectName || projectId,fileKey:checked.fileKey,fileName}]};
+  }
   if (args.project_id!==undefined && args.project_path!==undefined) invalid();
   const route=args.project_path ?? (args.project_id ? [args.project_id] : []);
   if (!Array.isArray(route) || route.length>16 || route.some(i=>!validId(i)) || new Set(route).size!==route.length) invalid();
@@ -255,16 +274,19 @@ const team={...text,description:'精确团队名称、数字 ID 或 Figma 团队
 const paging={limit:{type:'integer',minimum:1,maximum:100},offset:{type:'integer',minimum:0,maximum:1000000}};
 const folderArgs={team,project_id:text,project_path:{type:'array',items:text,minItems:1,maxItems:16},
   source:{type:'string',enum:['auto','local','rest']},...paging};
+export const selectionId={type:'string',minLength:1,maxLength:36,description:'本次 figma_list_teams 返回的 selection_id，仅限本次生成。'};
 function tool(name,title,description,properties,readOnlyHint=true) {
   return {name,title,description,inputSchema:{type:'object',additionalProperties:false,properties},
     annotations:{readOnlyHint, destructiveHint:false,openWorldHint:true}};
 }
 export const teamTools=[
-  tool('figma_list_teams','列出团队','列出本机书签和已验证设计页中可见的团队，非完整成员列表。refresh=true 时只读刷新当前设计页。',{refresh:{type:'boolean'},...paging}),
+  tool('figma_list_teams','列出团队','列出本机书签和设计页已知团队。每次生图先传 for_generation=true，展示团队并等待用户回复，即使只有一个或已设默认。refresh=true 只读刷新当前设计页。',
+    {refresh:{type:'boolean'},for_generation:{type:'boolean',description:'开启本次生图选择，返回本页团队的 selection_id。'},...paging}),
   tool('figma_select_team','切换或绑定团队','按名称、ID 或链接切换。首次提供团队及 file_key 验证绑定。只给设计链接时自动识别团队。set_default=true 设为默认，use_default=true 恢复默认。register_only=true 仅保存书签。',
     {team,name:{...text,maxLength:160,description:'本机团队别名'},file_key:text,set_default:{type:'boolean'},use_default:{type:'boolean'},register_only:{type:'boolean'},browser_snapshot:snapshotSchema},false),
   tool('figma_get_current_team','当前生图团队','显示当前团队、默认团队和绑定状态。verify_remote=true 只读核对所选设计文件。',{verify_remote:{type:'boolean'}}),
-  tool('figma_list_projects','列出项目与文件夹','列出所选团队的项目，传 project_id 或 project_path 查看直接子文件夹。无目录令牌时仅返回绑定或浏览器快照。',folderArgs),
+  tool('figma_list_projects','列出项目与文件夹','列出团队项目，传 project_id 或 project_path 查看下级。生图时仅在用户选定团队后传 selection_id 和 team 数字 ID。展示返回的项目并再次等待用户明确选择。',
+    {...folderArgs,selection_id:selectionId,file_key:{...text,description:'生图选项目时，若目录不全，可另传用户提供的设计链接，只读识别项目。需带 team 和 selection_id，省略目录和分页参数。'}}),
   tool('figma_list_files','列出项目文件','传顶层 project_id 或逐层 project_path，列出文件夹的直属文件。列出文件不会改变绑定。',folderArgs),
   tool('figma_get_credits','检查团队积分','只读检查团队余额。若 live=false 仅为网页快照，请报告时间。未知时返回 null。include_usage=true 另查有授权的计划用量，不会估算余额。',
     {team,include_usage:{type:'boolean'},days:{type:'integer',minimum:1,maximum:31}}),
@@ -283,6 +305,16 @@ export async function handleTeam(name,args) {
   const data=readDirectory();
   const snapshot=optionalSession();
   if (name==='figma_select_team') return select(data,snapshot,args);
+  if (name==='figma_list_projects' && args.selection_id) {
+    if (!validId(args.team)) invalid();
+    pinned(args.team);
+    const record=confirmTeam(snapshot,args.selection_id,args.team);
+    const report=await projects(data,snapshot,args,false);
+    record(report.projects);
+    return {...report,selection_id:args.selection_id, instructions:report.projects.length ?
+      '请列出该团队的项目，提醒生成会消耗积分，等用户明确选择项目后才可调用 figma_generate_image。即使只有一项也要询问。' :
+      '没有可确认的项目。请核对目录，或请用户提供设计链接，带上 file_key 再调用 figma_list_projects 识别项目。切勿自动生图。'};
+  }
   if (name==='figma_list_projects' || name==='figma_list_files') return projects(data,snapshot,args,name==='figma_list_files');
   if (name==='figma_get_credits') return credits(data,snapshot,args);
   const id=currentId(data,snapshot);
@@ -295,6 +327,10 @@ export async function handleTeam(name,args) {
   if (name==='figma_get_current_team') return {ok:true,current,defaultTeam,hasSession:Boolean(snapshot),
     verified:Boolean(args.verify_remote && current?.bound), message:!id?'尚未选择团队。':!current.bound?'当前团队还未绑定设计文件。':'生成前会再次核对文件归属。'};
   const teams=[...catalog(data,snapshot).keys()].map(key=>info(data,snapshot,key));
-  return {ok:true, partial:true, source:'bookmarks_and_design_page', ...pageOf(teams,args,'teams'),
+  const page=pageOf(teams,args,'teams');
+  const selection=args.for_generation ? {selection_id:startSelection(snapshot,page.teams),
+    instructions:page.teams.length ? '向用户展示已知团队并等待选择。收到回复后，用所选团队 ID 和本页 selection_id 调用 figma_list_projects。不要自动选用默认团队。' :
+      '未找到已知团队。请提供团队或设计文件链接，完成绑定后重新列出团队。'} : {};
+  return {ok:true, partial:true, source:'bookmarks_and_design_page', ...page, ...selection,
     message:'包括本机书签和设计页已识别的团队。缺少团队时可用团队链接添加，书签不代表成员权限。'};
 }

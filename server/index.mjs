@@ -2,7 +2,7 @@
 import "./runtime.mjs";
 import { checkEnvironment } from "./doctor.mjs";
 import readline from "node:readline";
-import { teamTools } from "./teams.mjs";
+import { selectionId, teamTools } from "./teams.mjs";
 import { withProgress } from "./progress.mjs";
 import { ASPECT_RATIOS, MODELS, REFERENCE_LIMITS, PLUGIN_NAME, PLUGIN_VERSION } from "./config.mjs";
 import { callTool, errorResult } from "./tools.mjs";
@@ -96,7 +96,7 @@ const TOOLS = [
   {
     name: "figma_generate_image",
     description:
-      "用 Figma 生成或按一张、多张参考图改图。将用户指定的本地图片路径依次传入 reference_images，图片会上传至 Figma。可单次指定模型，省略时使用设置中的默认模型。每次成功生成消耗 Figma AI 积分，只在用户明确要求时调用，不自动重试。",
+      "生成或编辑图片。每次先调用 figma_list_teams(for_generation=true) 展示团队并等用户选择，再带 selection_id 和 team 调用 figma_list_projects 展示项目并等用户确认。两次回复后才可调用本工具。参考图会上传，成功会消耗 Figma AI 积分，不自动重试。",
     inputSchema: {
       type: "object",
       properties: {
@@ -104,7 +104,11 @@ const TOOLS = [
           type: "string",
           description: "完整的图像生成提示词。",
         },
-        team: {type:"string", minLength:1, maxLength:2048, description:"仅本次使用已绑定的团队名、ID 或团队链接。不改变当前团队和默认团队。"},
+        selection_id: selectionId,
+        team: {type:"string", pattern:"^[1-9][0-9]{0,24}$", description:"用户本次确认的团队 ID。不会更改当前或默认团队。"},
+        project_id: {type:"string", pattern:"^[1-9][0-9]{0,24}$", description:"用户本次确认的 Figma 项目或文件夹 ID。与本地 project_dir 无关。"},
+        project_confirmed: {type:"boolean",const:true,description:"仅在展示项目列表并收到用户明确确认后传 true。"},
+        file_key: {type:"string",minLength:1,description:"仅本次使用的设计文件 key 或链接。已绑定文件属于所选项目时可省略。否则先列出该项目文件或向用户索取链接。"},
         aspect_ratio: {type:"string", enum:Object.keys(ASPECT_RATIOS),description:"单次画幅，与 width、height 互斥。都省略则使用默认画幅。"},
         reference_order: order,
         preview_id: {type:"string", description:"预览返回的编号，核对顺序和文件内容后才允许上传。"},
@@ -142,7 +146,7 @@ const TOOLS = [
             "可选。传入当前项目内新的本地绝对 .png 路径。不会覆盖已有文件，优先于默认保存目录和项目目录。",
         },
       },
-      required: ["prompt"],
+      required: ["prompt", "selection_id", "team", "project_id", "project_confirmed"],
       additionalProperties: false,
     },
   },
@@ -176,6 +180,7 @@ async function handleMessage(message) {
             protocolVersion: message.params?.protocolVersion || "2025-06-18",
             capabilities: { tools: {}, extensions: settingsCapability, experimental: settingsCapability },
             serverInfo: { name: PLUGIN_NAME, version: PLUGIN_VERSION },
+            instructions: "每次生图或改图都先用 figma_list_teams(for_generation=true) 列出团队，等用户回复。再用所选团队 ID 与 selection_id 调用 figma_list_projects，向用户列出项目并再次等回复。用户明确确认项目后才可调用 figma_generate_image。即使只有一个选项或已有默认值，也不得代选。",
           },
         });
         return;
