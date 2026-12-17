@@ -224,18 +224,23 @@ test('mock login, one generation, sanitized export and logout with a temporary v
       await callTool('figma_login', {file_key:link}, browser);
       const saved = payload(await callTool('figma_complete_login', {file_key:key}, browser));
       assert.equal(saved.status, 'SESSION_SAVED');
+      assert.match(saved.prompt,/保存到本地/);
+      assert.match(saved.prompt,/不会自动插入 Figma 画板，也不会修改原设计/);
+      assert.equal(saved.setup.canConfirm,true);
+      const confirmed=payload(await callTool('figma_select_team',{confirm_default:saved.setup.confirmationId}));
+      assert.equal(confirmed.code,'DEFAULT_CONFIRMED');
       const result = await callTool('figma_generate_image',{prompt, output_path:target});
       assert.equal(payload(result).code, 'SUCCESS');
       assert.equal(result.content[1].data, png);
       assert.equal(fs.readFileSync(target, 'base64'), png);
       assert.equal(payload(await callTool('figma_generate_image',{prompt, output_path:target})).code, 'OUTPUT_EXISTS');
-      assert.deepEqual(fetch.mock.calls.map(c => c.arguments[1].method), ['GET','GET','POST']);
+      assert.deepEqual(fetch.mock.calls.map(c => c.arguments[1].method), ['GET','GET','GET','POST']);
       const cleared = payload(await callTool('figma_forget_session', {}, browser));
       assert.equal(cleared.status, 'SESSION_CLEARED');
       const report = (await callTool('figma_export_logs')).structuredContent;
       assert.equal(report.count, 5);
       const text = fs.readFileSync(report.output_path, 'utf8');
-      for (const secret of [dir, key, prompt, 'synthetic-only', png, '我的生成图.png']) assert(!text.includes(secret));
+      for (const secret of [dir, key, prompt, saved.setup.confirmationId, 'synthetic-only', png, '我的生成图.png']) assert(!text.includes(secret));
     } finally { removeKey(getPaths().sessionFile); }
   });
 

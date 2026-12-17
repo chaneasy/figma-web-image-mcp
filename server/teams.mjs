@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { atomicWrite } from './atomic-write.mjs';
 import { getDataDir, validId, validateFileKey, FIGMA_ORIGIN } from './config.mjs';
@@ -49,7 +50,7 @@ function bindingOf(snapshot) {
 function bindings(snapshot) {
   const entries = new Map();
   const original = bindingOf(snapshot);
-  if (original) entries.set(original.id, original);
+  if (original && !snapshot.pendingDefault) entries.set(original.id, original);
   for (const item of snapshot?.bindings ?? []) entries.set(item.id,item);
   return entries;
 }
@@ -59,6 +60,8 @@ function catalog(data, snapshot) {
     if (validId(id)) map.set(id,{id, name:cleanLabel(name) || map.get(id)?.name || id});
   };
   for (const team of snapshot?.view?.known ?? []) add(team.id,team.name);
+  const candidate=snapshot?.pendingDefault?.candidate;
+  if (candidate) add(candidate.id,candidate.teamName);
   for (const b of bindings(snapshot).values()) add(b.id,b.teamName);
   for (const t of data.teams) add(t.id,t.name===t.id ? null : t.name);
   return map;
@@ -96,7 +99,8 @@ function info(data,snapshot,id) {
   const bound = bindings(snapshot).get(id);
   return {id, name:record?.name ?? id, url:teamUrl(id), current:currentId(data,snapshot)===id,
     isDefault:data.defaultId===id, bound:Boolean(bound),
-    ...(bound && {fileKey:bound.fileKey, fileName:bound.fileName || undefined, projectId:bound.projectId})};
+    ...(bound && {fileKey:bound.fileKey, fileName:bound.fileName || undefined, projectId:bound.projectId,
+      projectName:bound.projectName || undefined})};
 }
 function pinned(id) {
   const pin=process.env.FIGMA_WEB_IMAGE_TEAM_ID?.trim();
@@ -123,6 +127,7 @@ export function loginTeamId() {
   return id;
 }
 export function activeSession(snapshot, team) {
+  if (snapshot.pendingDefault && team===undefined) return snapshot;
   const data=readDirectory();
   if (team===undefined && !currentId(data,snapshot)) return snapshot;
   const id=resolve(data,snapshot,team);
@@ -134,6 +139,10 @@ function automaticTeam(data,bound) {
   return data.defaultId ?? (bound.size===1 ? bound.keys().next().value : null);
 }
 export function generationSession(snapshot,args) {
+  if (snapshot.pendingDefault) {
+    throw Object.assign(new Error('首次使用请先展示团队、项目和文件，等待用户确认默认设置或选择其他文件。'),
+      {code:'DEFAULT_CONFIRMATION_REQUIRED',details:{setup:defaultSetup(snapshot)}});
+  }
   // An incomplete or expired manual choice must never charge the default team.
   if (['selection_id','project_id','project_confirmed','file_key'].some(k=>Object.hasOwn(args,k))) {
     consumeSelection(snapshot,args);
@@ -156,10 +165,33 @@ export function prepareLoginBindings(snapshot) {
   if (expected && snapshot.api?.teamId!==expected) fail('TEAM_MISMATCH','设计文件未能匹配当前选择的团队，请打开该团队的设计文件再确认登录。');
   const item=bindingOf(snapshot);
   const map=new Map(previousBindings(snapshot.api.userId).map(b=>[b.id,b]));
-  if (item) map.set(item.id,item);
+  // A first login is a proposal, not permission to spend team credits.
+  // Re-authentication must not silently replace a previously chosen file.
+  if (!map.size) snapshot.pendingDefault={id:randomUUID(),candidate:item};
+  else {
+    delete snapshot.pendingDefault;
+    if (item && !map.has(item.id)) map.set(item.id,item);
+  }
   snapshot.bindings = [...map.values()];
   if (snapshot.view) delete snapshot.view.balance;
   return info(data,snapshot,item?.id);
+}
+
+export const fileNotice='此文件仅用于调用 Figma AI 生图。生成的图片会保存到本地，不会自动插入 Figma 画板，也不会修改原设计。';
+
+export function defaultSetup(snapshot) {
+  if (!snapshot?.pendingDefault) return undefined;
+  const {id,candidate}=snapshot.pendingDefault;
+  const team=candidate?.teamName || snapshot.view?.known?.find(t=>t.id===candidate?.id)?.name || candidate?.id || '未识别';
+  const project=candidate?.projectName || candidate?.projectId || '未识别';
+  const file=candidate?.fileName || candidate?.fileKey || snapshot.view?.fileName || snapshot.fileKey;
+  const question=candidate ? '是否将这个团队和文件设为默认生图环境？\n1. 确认设为默认\n2. 选择其他团队或文件' :
+    '未能核实团队，请提供一个可访问的 Figma 设计文件链接重新识别。';
+  return {team,project,file,teamId:candidate?.id,projectId:candidate?.projectId,
+    confirmationId:candidate ? id : undefined, canConfirm:Boolean(candidate),
+    message:['团队　'+team,'项目　'+project,'文件　'+file,fileNotice,
+      '设置默认文件不扣费，实际生图会消耗 Figma AI 积分。',question].join('\n'),
+    instructions:'向用户展示 message 并等待回复。明确同意后才可调用 figma_select_team，仅传 confirm_default=confirmationId。改选时传 file_key 预览新文件。'};
 }
 async function verify(snapshot) {
   const result=await probeSession(snapshot);
@@ -167,7 +199,42 @@ async function verify(snapshot) {
   return snapshot;
 }
 
+async function confirmDefault(data,snapshot,args) {
+  if (Object.keys(args).length!==1) invalid();
+  const pending=snapshot?.pendingDefault;
+  if (!pending?.candidate || pending.id!==args.confirm_default) {
+    fail('DEFAULT_CONFIRMATION_EXPIRED','待确认的文件已变化或已确认。请用 figma_get_current_team 查看当前设置。');
+  }
+  const item=pending.candidate;
+  const context=forTeam(snapshot,item.id,item.fileKey,{projectId:item.projectId});
+  context.expectedPlanId=item.planId;
+  const verified=await verify(context);
+  const confirmed=bindingOf(verified);
+  const old=data.teams.find(t=>t.id===item.id);
+  if (!old) data.teams.push({id:item.id,name:confirmed.teamName || item.id});
+  data.defaultId=item.id;
+  data.currentId=null;
+  // Persist the preference before lifting the encrypted generation guard.
+  storeDirectory(data);
+  // Use the chosen design as the login file too. A discarded candidate must
+  // never become an implicit binding when the session is loaded again.
+  snapshot.fileKey=verified.fileKey;
+  snapshot.api=verified.api;
+  snapshot.view={...verified.view,known:verified.view.known.length ? verified.view.known : snapshot.view?.known};
+  delete snapshot.view.balance;
+  snapshot.bindings=[confirmed];
+  delete snapshot.pendingDefault;
+  saveBindings(snapshot,snapshot.bindings);
+  return {ok:true,code:'DEFAULT_CONFIRMED',ready:true,team:info(data,snapshot,item.id),
+    message:'已将该团队和文件设为默认。仅在用户已明确要求生图且尚未提交时继续原请求。'};
+}
+
 async function select(data,snapshot,args) {
+  if (args.confirm_default!==undefined) return confirmDefault(data,snapshot,args);
+  const choosing=snapshot?.pendingDefault && !args.register_only;
+  if (choosing && (!args.file_key || Object.keys(args).some(k=>!['file_key','team'].includes(k)))) {
+    fail('DEFAULT_CONFIRMATION_REQUIRED','请用 figma_get_current_team 查看待确认的默认设置。改选请传设计文件链接 file_key。');
+  }
   if (args.browser_snapshot !== undefined && !args.register_only) invalid();
   if (args.register_only && (args.set_default!==undefined || args.file_key || args.use_default)) invalid();
   if (args.name && (!cleanLabel(args.name) || (validId(args.name) && args.name!==args.team))) invalid();
@@ -190,6 +257,11 @@ async function select(data,snapshot,args) {
     verified=await verify(forTeam(snapshot,id,key,{rebind:true}));
   } else if (!infer && !args.register_only && bindings(snapshot).has(id)) {
     verified=await verify(forTeam(snapshot,id));
+  }
+  if (choosing) {
+    snapshot.pendingDefault={id:randomUUID(),candidate:bindingOf(verified)};
+    saveBindings(snapshot,snapshot.bindings);
+    return {ok:true,code:'DEFAULT_CONFIRMATION_REQUIRED',ready:false,setup:defaultSetup(snapshot)};
   }
   const bookmark={id,name:cleanLabel(args.name) || (old?.name!==id && old?.name) || verified?.view?.teamName || id};
   data.teams=data.teams.filter(t=>t.id!==id).concat(bookmark);
@@ -298,7 +370,8 @@ export const teamTools=[
   tool('figma_list_teams','列出团队','列出已知团队。普通生图无需调用。仅在用户要求手动选择项目或临时文件时传 for_generation=true。refresh=true 只读刷新当前设计页。',
     {refresh:{type:'boolean'},for_generation:{type:'boolean',description:'开启本次生图选择，返回本页团队的 selection_id。'},...paging}),
   tool('figma_select_team','切换或绑定团队','按名称、ID 或链接切换。首次提供团队及 file_key 验证绑定。只给设计链接时自动识别团队。set_default=true 设为默认，use_default=true 恢复默认。register_only=true 仅保存书签。',
-    {team,name:{...text,maxLength:160,description:'本机团队别名'},file_key:text,set_default:{type:'boolean'},use_default:{type:'boolean'},register_only:{type:'boolean'},browser_snapshot:snapshotSchema},false),
+    {team,name:{...text,maxLength:160,description:'本机团队别名'},file_key:text,set_default:{type:'boolean'},use_default:{type:'boolean'},register_only:{type:'boolean'},browser_snapshot:snapshotSchema,
+      confirm_default:{type:'string',minLength:1,maxLength:36,description:'首次登录展示 setup.message 后，用户明确同意才可单独传入 setup.confirmationId。改选时仅传 file_key 重新预览。'}},false),
   tool('figma_get_current_team','当前团队与生图设置','显示当前目录团队、默认团队和自动生图目标 generationTeam。verify_remote=true 只读核对当前目录团队的设计文件。',{verify_remote:{type:'boolean'}}),
   tool('figma_list_projects','列出项目与文件夹','列出团队项目，传 project_id 或 project_path 查看下级。普通生图无需调用。手动选择项目时传 selection_id 和 team 数字 ID。',
     {...folderArgs,selection_id:selectionId,file_key:{...text,description:'生图选项目时，若目录不全，可另传用户提供的设计链接，只读识别项目。需带 team 和 selection_id，省略目录和分页参数。'}}),
@@ -340,8 +413,8 @@ export async function handleTeam(name,args) {
   }
   const current=info(data,snapshot,id), defaultTeam=info(data,snapshot,data.defaultId);
   if (name==='figma_get_current_team') return {ok:true,current,defaultTeam,hasSession:Boolean(snapshot),
-    generationTeam:info(data,snapshot,automaticTeam(data,bindings(snapshot))),
-    verified:Boolean(args.verify_remote && current?.bound), message:!id?'尚未选择团队。':!current.bound?'当前团队还未绑定设计文件。':'生成前会再次核对文件归属。'};
+    setup:defaultSetup(snapshot),generationTeam:snapshot?.pendingDefault ? null : info(data,snapshot,automaticTeam(data,bindings(snapshot))),
+    verified:Boolean(args.verify_remote && current?.bound), message:snapshot?.pendingDefault?'请先确认默认生图文件。':!id?'尚未选择团队。':!current.bound?'当前团队还未绑定设计文件。':'生成前会再次核对文件归属。'};
   const teams=[...catalog(data,snapshot).keys()].map(key=>info(data,snapshot,key));
   const page=pageOf(teams,args,'teams');
   const selection=args.for_generation ? {selection_id:startSelection(snapshot,page.teams),

@@ -65,7 +65,7 @@ const TOOLS = [
   {
     name: "figma_complete_login",
     description:
-      "用户确认在专用窗口登录并打开设计文件后调用。只读验证当前登录身份，成功后用系统密钥库保护会话。按 browser 字段报告专用浏览器是否关闭及清理。",
+      "用户确认登录并打开设计文件后调用。成功后展示 prompt，说明图片保存到本地，不会插入 Figma 画板或修改原设计。若有 setup，展示团队、项目和文件，等用户明确确认设为默认或改选。",
     inputSchema: {
       type: "object",
       properties: {
@@ -180,7 +180,7 @@ async function handleMessage(message) {
             protocolVersion: message.params?.protocolVersion || "2025-06-18",
             capabilities: { tools: {}, extensions: settingsCapability, experimental: settingsCapability },
             serverInfo: { name: PLUGIN_NAME, version: PLUGIN_VERSION },
-            instructions: "用户明确要求生图或改图时直接调用 figma_generate_image，无需确认团队或项目。默认使用默认团队或唯一已绑定团队的文件，指定团队仅传 team。TEAM_REQUIRED 时列出已绑定团队，只询问团队。绑定失效时请用户重新绑定，积分不足时询问是否换团队。禁止自动切换或重发付费请求。",
+            instructions: "登录成功后展示 prompt，说明图片保存到本地，不会插入 Figma 画板或修改原设计。若返回 setup 或 DEFAULT_CONFIRMATION_REQUIRED，展示团队、项目和文件，等用户明确同意后才调用 figma_select_team(confirm_default=setup.confirmationId)，也可传 file_key 改选并重新展示。已有绑定时按用户明确的生图要求直接调用 figma_generate_image，无需重复确认。TEAM_REQUIRED 时只询问团队。禁止自动切换或重发付费请求。",
           },
         });
         return;

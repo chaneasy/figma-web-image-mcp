@@ -1,5 +1,5 @@
 import { clearObservations } from "./team-snapshots.mjs";
-import { activeSession, generationSession, handleTeam, loginTeamId, prepareLoginBindings, teamTools } from "./teams.mjs";
+import { activeSession, defaultSetup, fileNotice, generationSession, handleTeam, loginTeamId, prepareLoginBindings, teamTools } from "./teams.mjs";
 import { checkEnvironment } from "./doctor.mjs";
 import * as managedBrowser from "./browser.mjs";
 import path from "node:path";
@@ -111,6 +111,7 @@ async function handleCompleteLogin(args, browser) {
   return withOperationLock("commit", async () => {
     stage("session");
     const team = prepareLoginBindings(snapshot);
+    const setup = defaultSetup(snapshot);
     const meta = saveSession(snapshot, loginId);
     stage("cleanup");
     const closed = await closeBrowser(browser);
@@ -118,8 +119,8 @@ async function handleCompleteLogin(args, browser) {
       : !closed.profileRemoved ? "专用窗口已关闭，但临时配置未清理完毕。"
       : "专用窗口已关闭，临时配置已清理。";
     return textResult({
-      ok: true, status: "SESSION_SAVED", meta, probe, browser: closed, team,
-      prompt: "已验证登录身份并加密保存会话。" + message,
+      ok: true, status: "SESSION_SAVED", meta, probe, browser: closed, team, setup,
+      prompt: ["Figma 登录成功。" + message, setup?.message ?? fileNotice].join("\n"),
     });
   });
 }
@@ -177,7 +178,7 @@ async function handleGenerate(args) {
   const input = validateGeneration(args);
   let snapshot;
   try { snapshot = generationSession(loadSession(), args); }
-  catch (error) { return errorResult(error.code || "PLUGIN_ERROR", error.message, {generationSubmitted:false}); }
+  catch (error) { return errorResult(error.code || "PLUGIN_ERROR", error.message, {...error.details,generationSubmitted:false}); }
   const preferences = readSettings();
   const source = args.model === undefined ? "settings" : "override";
   const referenceCount = input.reference_images?.length ?? 0;

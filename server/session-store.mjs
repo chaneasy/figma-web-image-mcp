@@ -98,7 +98,7 @@ export function previousBindings(userId) {
   if (!fs.lstatSync(sessionFile, {throwIfNoEntry:false})?.isFile()) return [];
   try {
     const previous = unprotectJson(sessionFile);
-    return previous.api?.userId === userId && Array.isArray(previous.bindings) ? previous.bindings : [];
+    return previous.api?.userId === userId && !previous.pendingDefault && Array.isArray(previous.bindings) ? previous.bindings : [];
   } catch (error) {
     if (error.code === "KEYSTORE_UNAVAILABLE") throw error;
     return [];
@@ -111,6 +111,13 @@ export function saveBindings(snapshot, bindings) {
     throw failure("ACCOUNT_MISMATCH", "当前账号已变化，未保存团队绑定。");
   }
   saved.bindings = bindings;
+  if (snapshot.pendingDefault) saved.pendingDefault = snapshot.pendingDefault;
+  else if (saved.pendingDefault) {
+    saved.fileKey = snapshot.fileKey;
+    saved.api = snapshot.api;
+    saved.view = snapshot.view;
+    delete saved.pendingDefault;
+  }
   protectJson(saved, getPaths().sessionFile);
 }
 

@@ -6,7 +6,7 @@ import os from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {callTool} from '../server/tools.mjs';
-import {activeSession, generationSession, prepareLoginBindings, teamTools} from '../server/teams.mjs';
+import {activeSession, defaultSetup, generationSession, prepareLoginBindings, teamTools} from '../server/teams.mjs';
 import {startSelection,confirmTeam} from '../server/generation-selection.mjs';
 import {beginLogin, pendingLogin, saveSession, loadSession,clearSessionFiles} from '../server/session-store.mjs';
 import {getPaths, DEFAULTS} from '../server/config.mjs';
@@ -47,12 +47,16 @@ async function choose(team, project_id='300') {
   assert(result.projects.some(item=>item.id===project_id));
   return {team,selection_id,project_id,project_confirmed:true};
 }
-async function login() {
+async function login({pending=false}={}) {
   hasKey=true;
   const source=snapshot();
   fetch.mock.mockImplementation(()=>page(A));
   assert((await probeSession(source)).valid);
   beginLogin();prepareLoginBindings(source);saveSession(source,pendingLogin());
+  if (!pending) {
+    const result=await run('select_team',{confirm_default:source.pendingDefault.id});
+    assert.equal(result.code,'DEFAULT_CONFIRMED');
+  }
 }
 function restart(name,args={}) {
   const message={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'figma_'+name,arguments:args}};
@@ -130,6 +134,80 @@ test('optional directory access handles denial, rate limiting and non-JSON witho
     });
     const result=await run('list_projects',{team:A});assert.equal(result.code,code);assert(!JSON.stringify(result).includes('secret-test'));
   }
+});
+
+test('a new login proposes a named file and guards automatic and manual requests until confirmed',async()=>{
+  const source=snapshot();
+  fetch.mock.mockImplementation(()=>page(A));
+  assert((await probeSession(source)).valid);
+  assert.equal(prepareLoginBindings(source).bound,false);
+  const setup=defaultSetup(source);
+  assert.deepEqual([setup.team,setup.project,setup.file],['Studio','Project','test file']);
+  assert.match(setup.message,/不会自动插入 Figma 画板/);
+  assert.match(setup.message,/其他团队或文件/);
+  assert.match(setup.message,/不扣费/);
+  for(const args of [{},{team:A},{team:B,allow_repeat:true},{selection_id:'invalid',file_key:keyB}]) {
+    assert.throws(()=>generationSession(source,args),{code:'DEFAULT_CONFIRMATION_REQUIRED'});
+  }
+  assert.equal(fetch.mock.callCount(),1);
+});
+
+test('missing team cannot be confirmed and incomplete labels are never invented',()=>{
+  const source={...snapshot(),api:{userId:'125'}};
+  prepareLoginBindings(source);
+  const setup=defaultSetup(source);
+  assert.equal(setup.canConfirm,false);assert.equal(setup.confirmationId,undefined);
+  assert.equal(setup.team,'未识别');assert.equal(setup.project,'未识别');assert.equal(setup.file,keyA);
+  assert.throws(()=>generationSession(source,{}),{code:'DEFAULT_CONFIRMATION_REQUIRED'});
+});
+
+test('restart preserves the pending setup, reselecting only binds the final confirmed file',vault,async()=>{
+  await login({pending:true});
+  const initial=restart('get_current_team');
+  assert.equal(initial.generationTeam,null);assert.equal(initial.defaultTeam,null);
+  const old=initial.setup.confirmationId;
+  assert(old);assert.equal(initial.setup.project,'Project');
+  const early=restart('generate_image',{prompt:'test',team:A,allow_repeat:true});
+  assert.equal(early.code,'DEFAULT_CONFIRMATION_REQUIRED');assert.equal(early.details.generationSubmitted,false);
+  assert.equal(early.details.setup.confirmationId,old);
+  assert.equal((await run('generation_history')).count,0);
+  assert.equal((await run('select_team',{team:A,set_default:true})).code,'DEFAULT_CONFIRMATION_REQUIRED');
+  assert.equal((await run('select_team',{team:A,confirm_default:old})).code,'INVALID_ARGUMENTS');
+  fetch.mock.mockImplementation(()=>page(B));
+  const choice=await run('select_team',{file_key:keyB});
+  assert.equal(choice.ready,false);assert.equal(choice.setup.team,'Beta');
+  const next=choice.setup.confirmationId;assert.notEqual(next,old);
+  assert.equal((await run('select_team',{confirm_default:old})).code,'DEFAULT_CONFIRMATION_EXPIRED');
+  assert.equal(restart('get_current_team').defaultTeam,null);
+  fetch.mock.mockImplementation(()=>page(B,{editing_file:{key:keyB,team_id:B,folder_id:'999'}}));
+  assert.equal((await run('select_team',{confirm_default:next})).code,'PROJECT_MISMATCH');
+  assert.equal((await run('get_current_team')).generationTeam,null);
+  fetch.mock.mockImplementation(()=>page(B));
+  assert.equal((await run('select_team',{confirm_default:next})).code,'DEFAULT_CONFIRMED');
+  assert.equal((await run('select_team',{confirm_default:next})).code,'DEFAULT_CONFIRMATION_EXPIRED');
+  const state=restart('get_current_team');
+  assert.equal(state.setup,undefined);assert.equal(state.defaultTeam.id,B);
+  assert.equal(state.generationTeam.fileKey,keyB);assert.equal(state.generationTeam.projectName,'Project');
+  assert.equal(generationSession(loadSession(),{}).fileKey,keyB);
+  assert.throws(()=>generationSession(loadSession(),{team:A}),{code:'TEAM_FILE_REQUIRED'});
+  assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
+  const text=fs.readFileSync(path.join(dir,'team-directory.json'),'utf8');
+  for(const value of [next,old,keyA,keyB,'Project','test file']) assert(!text.includes(value));
+});
+
+test('logging in again invalidates an unanswered proposal and retains an existing user’s confirmed file',vault,async()=>{
+  await login({pending:true});
+  const old=(await run('get_current_team')).setup.confirmationId;
+  await login({pending:true});
+  assert.equal((await run('select_team',{confirm_default:old})).code,'DEFAULT_CONFIRMATION_EXPIRED');
+  const next=(await run('get_current_team')).setup.confirmationId;
+  await run('select_team',{confirm_default:next});
+  const other={...snapshot(),fileKey:'SameTeamOtherDesign',view:{projectId:'400'}};
+  beginLogin();prepareLoginBindings(other);saveSession(other,pendingLogin());
+  const reloaded=loadSession();
+  assert.equal(defaultSetup(reloaded),undefined);
+  assert.equal(generationSession(reloaded,{}).fileKey,keyA);
+  assert.equal((await run('get_current_team')).defaultTeam.projectId,'300');
 });
 
 test('direct generation uses only the default or sole binding, never an arbitrary bookmark or login',async()=>{
@@ -283,6 +361,7 @@ test('switches and default are persistent, one-shot routing uses only the select
 
 test('multiple bindings without a default ask only for a team before history, upload or submission',vault,async()=>{
   await login();
+  await run('select_team',{team:A,set_default:false});
   fetch.mock.mockImplementation(()=>page(B));
   await run('select_team',{team:B,file_key:keyB});
   const before=fetch.mock.callCount();
@@ -343,7 +422,7 @@ test('re-login keeps same-account bindings, isolates accounts and discards bindi
   await probeSession(reauth);beginLogin();prepareLoginBindings(reauth);assert.equal(reauth.bindings.length,2);
   saveSession(reauth,pendingLogin());
   const other={...reauth,api:{...reauth.api,userId:'987'}};
-  beginLogin();prepareLoginBindings(other);assert.equal(other.bindings.length,1);
+  beginLogin();prepareLoginBindings(other);assert.equal(other.bindings.length,0);assert(other.pendingDefault);
   saveSession(other,pendingLogin());assert.throws(()=>activeSession(loadSession(),A),{code:'TEAM_FILE_REQUIRED'});
   clearSessionFiles();assert.equal((await run('get_current_team')).current.bound,false);
 });
