@@ -1,6 +1,6 @@
 {
   "name": "codex-figma-web-image",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Figma web image generation with local recovery, compatibility checks, progress, aspect ratios, output preferences and ordered reference previews.",
   "author": {
     "name": "Personal Local Plugin"
@@ -8,7 +8,7 @@
   "interface": {
     "displayName": "Figma 网页生图（个人版）",
     "shortDescription": "切换团队、查询积分、预览参考图和找回生图结果",
-    "longDescription": "支持 macOS、Windows 和 Linux 桌面。可为每个团队绑定专用文件，查询文件夹和已知积分，按顺序预览和组合 1 至 8 张参考图，选择画幅和保存目录。每次生图先列出团队，等你选定后再列出项目。确认项目后核对设计文件归属，再上传和生成。默认保留本机历史和短期 PNG 副本，拦截五分钟内的相同请求。支持关闭或清空历史。实际生图消耗 Figma AI 积分。",
+    "longDescription": "支持 macOS、Windows 和 Linux 桌面。可为每个团队绑定专用文件，查询文件夹和已知积分，按顺序预览和组合 1 至 8 张参考图，选择画幅和保存目录。生图时自动使用默认团队或唯一已绑定团队的设计文件，上传前核对文件归属。可单次指定其他已绑定团队。默认保留本机历史和短期 PNG 副本，拦截五分钟内的相同请求。支持关闭或清空历史。实际生图消耗 Figma AI 积分。",
     "developerName": "Personal Local Plugin",
     "category": "Creativity",
     "capabilities": [

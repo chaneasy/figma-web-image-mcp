@@ -129,11 +129,26 @@ export function activeSession(snapshot, team) {
   if (!data.currentId && !data.defaultId && team===undefined && !snapshot.bindings?.length && !snapshot.api?.userId) return snapshot;
   return forTeam(snapshot,id);
 }
+// The current directory can differ from the team used for paid requests.
+function automaticTeam(data,bound) {
+  return data.defaultId ?? (bound.size===1 ? bound.keys().next().value : null);
+}
 export function generationSession(snapshot,args) {
-  consumeSelection(snapshot,args);
-  const key=args.file_key===undefined ? undefined : validateFileKey(args.file_key);
-  if (args.file_key!==undefined && !key) invalid();
-  return forTeam(snapshot,args.team,key,{projectId:args.project_id});
+  // An incomplete or expired manual choice must never charge the default team.
+  if (['selection_id','project_id','project_confirmed','file_key'].some(k=>Object.hasOwn(args,k))) {
+    consumeSelection(snapshot,args);
+    const key=args.file_key===undefined ? undefined : validateFileKey(args.file_key);
+    if (args.file_key!==undefined && !key) invalid();
+    return forTeam(snapshot,args.team,key,{projectId:args.project_id});
+  }
+  const data=readDirectory();
+  const bound=bindings(snapshot);
+  const id=args.team===undefined ? automaticTeam(data,bound) : resolve(data,snapshot,args.team);
+  if (!id) {
+    if (!bound.size) fail('TEAM_FILE_REQUIRED','尚未绑定设计文件。请提供 Figma 设计链接，用 figma_select_team 绑定后再生成。');
+    fail('TEAM_REQUIRED','多个团队已绑定文件且未设置默认团队。请用 figma_list_teams 列出已绑定团队，只询问本次使用哪个团队。');
+  }
+  return forTeam(snapshot,id,undefined,{projectId:bound.get(id)?.projectId});
 }
 export function prepareLoginBindings(snapshot) {
   const data=readDirectory();
@@ -280,12 +295,12 @@ function tool(name,title,description,properties,readOnlyHint=true) {
     annotations:{readOnlyHint, destructiveHint:false,openWorldHint:true}};
 }
 export const teamTools=[
-  tool('figma_list_teams','列出团队','列出本机书签和设计页已知团队。每次生图先传 for_generation=true，展示团队并等待用户回复，即使只有一个或已设默认。refresh=true 只读刷新当前设计页。',
+  tool('figma_list_teams','列出团队','列出已知团队。普通生图无需调用。仅在用户要求手动选择项目或临时文件时传 for_generation=true。refresh=true 只读刷新当前设计页。',
     {refresh:{type:'boolean'},for_generation:{type:'boolean',description:'开启本次生图选择，返回本页团队的 selection_id。'},...paging}),
   tool('figma_select_team','切换或绑定团队','按名称、ID 或链接切换。首次提供团队及 file_key 验证绑定。只给设计链接时自动识别团队。set_default=true 设为默认，use_default=true 恢复默认。register_only=true 仅保存书签。',
     {team,name:{...text,maxLength:160,description:'本机团队别名'},file_key:text,set_default:{type:'boolean'},use_default:{type:'boolean'},register_only:{type:'boolean'},browser_snapshot:snapshotSchema},false),
-  tool('figma_get_current_team','当前生图团队','显示当前团队、默认团队和绑定状态。verify_remote=true 只读核对所选设计文件。',{verify_remote:{type:'boolean'}}),
-  tool('figma_list_projects','列出项目与文件夹','列出团队项目，传 project_id 或 project_path 查看下级。生图时仅在用户选定团队后传 selection_id 和 team 数字 ID。展示返回的项目并再次等待用户明确选择。',
+  tool('figma_get_current_team','当前团队与生图设置','显示当前目录团队、默认团队和自动生图目标 generationTeam。verify_remote=true 只读核对当前目录团队的设计文件。',{verify_remote:{type:'boolean'}}),
+  tool('figma_list_projects','列出项目与文件夹','列出团队项目，传 project_id 或 project_path 查看下级。普通生图无需调用。手动选择项目时传 selection_id 和 team 数字 ID。',
     {...folderArgs,selection_id:selectionId,file_key:{...text,description:'生图选项目时，若目录不全，可另传用户提供的设计链接，只读识别项目。需带 team 和 selection_id，省略目录和分页参数。'}}),
   tool('figma_list_files','列出项目文件','传顶层 project_id 或逐层 project_path，列出文件夹的直属文件。列出文件不会改变绑定。',folderArgs),
   tool('figma_get_credits','检查团队积分','只读检查团队余额。若 live=false 仅为网页快照，请报告时间。未知时返回 null。include_usage=true 另查有授权的计划用量，不会估算余额。',
@@ -325,6 +340,7 @@ export async function handleTeam(name,args) {
   }
   const current=info(data,snapshot,id), defaultTeam=info(data,snapshot,data.defaultId);
   if (name==='figma_get_current_team') return {ok:true,current,defaultTeam,hasSession:Boolean(snapshot),
+    generationTeam:info(data,snapshot,automaticTeam(data,bindings(snapshot))),
     verified:Boolean(args.verify_remote && current?.bound), message:!id?'尚未选择团队。':!current.bound?'当前团队还未绑定设计文件。':'生成前会再次核对文件归属。'};
   const teams=[...catalog(data,snapshot).keys()].map(key=>info(data,snapshot,key));
   const page=pageOf(teams,args,'teams');

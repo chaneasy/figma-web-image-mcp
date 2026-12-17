@@ -66,8 +66,7 @@ test('six team tools are registered, listed and usable before Web login',async()
   const out=spawnSync(process.execPath,['server/index.mjs'],{cwd:root,input:JSON.stringify(msg)+'\n',encoding:'utf8'});
   const list=JSON.parse(out.stdout).result.tools;
   assert.equal(list.length,20);
-  assert.deepEqual(list.find(t=>t.name==='figma_generate_image').inputSchema.required,
-    ['prompt','selection_id','team','project_id','project_confirmed']);
+  assert.deepEqual(list.find(t=>t.name==='figma_generate_image').inputSchema.required,['prompt']);
   for(const tool of teamTools)assert(list.some(t=>t.name===tool.name));
   assert.equal((await run('list_teams')).total,0);
   for (const [url,name] of [['https://www.figma.com/files/team/'+A+'/all-folders?fuid=99','Studio'],['https://www.figma.com/files/125/team/'+B+'/recent','Beta']]) {
@@ -133,11 +132,33 @@ test('optional directory access handles denial, rate limiting and non-JSON witho
   }
 });
 
-test('only a listed team followed by an explicitly confirmed project can authorize one request',()=>{
+test('direct generation uses only the default or sole binding, never an arbitrary bookmark or login',async()=>{
+  const source={...snapshot(),view:{teamName:'Studio',projectId:'300',known:[{id:B,name:'Beta'}]}};
+  const one=generationSession(source,{});
+  assert.equal(one.fileKey,keyA);assert.equal(one.expectedTeamId,A);
+  assert.equal(one.expectedPlanId,planA);assert.equal(one.expectedProjectId,'300');
+  assert.throws(()=>generationSession(source,{team:B}),{code:'TEAM_FILE_REQUIRED'});
+  assert.throws(()=>generationSession({api:{userId:'125'}},{}),{code:'TEAM_FILE_REQUIRED'});
+  source.bindings=[{id:B,fileKey:keyB,projectId:'301',planId:planB}];
+  assert.throws(()=>generationSession(source,{}),{code:'TEAM_REQUIRED'});
+  assert.equal(generationSession(source,{team:'Beta'}).fileKey,keyB);
+  await run('select_team',{team:B,set_default:true});
+  const selected=generationSession(source,{});
+  assert.equal(selected.fileKey,keyB);assert.equal(selected.expectedProjectId,'301');
+  assert.equal(generationSession(source,{team:'Studio'}).fileKey,keyA);
+  source.bindings=[];
+  assert.throws(()=>generationSession(source,{}),{code:'TEAM_FILE_REQUIRED'});
+  assert.equal(fetch.mock.callCount(),0);
+});
+
+test('manual project routing still requires the two choices and cannot fall back to automatic routing',()=>{
   const source={...snapshot(),view:{projectId:'300'}};
   const selection_id=startSelection(source,[{id:A}]);
   const args={selection_id,team:A,project_id:'300',project_confirmed:true};
   const attempt=overrides=>()=>generationSession(source,{...args,...overrides});
+  for (const partial of [{project_id:'300'},{project_confirmed:false},{file_key:keyB},{selection_id:null}]) {
+    assert.throws(()=>generationSession(source,partial),{code:'TEAM_CONFIRMATION_REQUIRED'});
+  }
   assert.throws(attempt({selection_id:undefined}),{code:'TEAM_CONFIRMATION_REQUIRED'});
   assert.throws(attempt({}),{code:'TEAM_CONFIRMATION_REQUIRED'});
   assert.throws(()=>confirmTeam(source,selection_id,B),{code:'TEAM_MISMATCH'});
@@ -234,6 +255,7 @@ test('switches and default are persistent, one-shot routing uses only the select
   fetch.mock.mockImplementation(()=>page(B));
   assert.equal((await run('select_team',{team:'Beta',file_key:'https://www.figma.com/design/'+keyB+'/test'})).ready,true);
   const state=restart('get_current_team');assert.equal(state.current.id,B);assert.equal(state.defaultTeam.id,A);
+  assert.equal(state.generationTeam.id,A);
   assert.equal((await run('list_projects')).projects[0].id,'300');
   assert.equal((await run('list_files',{project_id:'300'})).files[0].fileKey,keyB);
   const posts=[];
@@ -241,8 +263,6 @@ test('switches and default are persistent, one-shot routing uses only the select
     if(opts.method==='GET')return page(url.includes(keyA)?A:B);
     assert.equal(url,DEFAULTS.endpoint);posts.push(opts.headers);return Response.json({base64_image:png});
   });
-  const bypass=await run('generate_image',{prompt:'one',team:A,project_dir:dir,allow_repeat:true});
-  assert.equal(bypass.code,'TEAM_CONFIRMATION_REQUIRED');assert.equal(bypass.details.generationSubmitted,false);
   assert.equal((await run('generation_history')).count,0);
   const first={...await choose(A),prompt:'one',project_dir:dir};
   assert.equal((await run('generate_image',{...first,project_confirmed:false})).code,'PROJECT_CONFIRMATION_REQUIRED');
@@ -251,12 +271,40 @@ test('switches and default are persistent, one-shot routing uses only the select
   assert.equal(one.projectId,'300');
   assert.equal((await run('generate_image',{...first,allow_repeat:true})).code,'SELECTION_EXPIRED');
   assert.equal(one.teamId,A);assert.equal((await run('get_current_team')).current.id,B);
-  const next=await run('generate_image',{...await choose(B),prompt:'two',project_dir:dir});assert.equal(next.teamId,B);
-  assert.deepEqual(posts.map(h=>[h['x-figma-team-id'],h['x-figma-file-key']]),[[A,keyA],[B,keyB]]);
+  const next=await run('generate_image',{team:'Beta',prompt:'two',project_dir:dir});assert.equal(next.teamId,B);
+  const automatic=await run('generate_image',{prompt:'three',project_dir:dir});assert.equal(automatic.teamId,A);
+  assert.equal((await run('get_current_team')).current.id,B);
+  assert.deepEqual(posts.map(h=>[h['x-figma-team-id'],h['x-figma-file-key']]),[[A,keyA],[B,keyB],[A,keyA]]);
   assert.equal((await run('select_team',{use_default:true})).team.id,A);
   const data=fs.readFileSync(path.join(dir,'team-directory.json'),'utf8');assert(!data.includes(keyB)&&!data.includes(planA));
   const logs=fs.readFileSync((await callTool('figma_export_logs')).structuredContent.output_path,'utf8');
   assert(!logs.includes(A)&&!logs.includes(B)&&!logs.includes(keyA)&&!logs.includes('Studio'));
+});
+
+test('multiple bindings without a default ask only for a team before history, upload or submission',vault,async()=>{
+  await login();
+  fetch.mock.mockImplementation(()=>page(B));
+  await run('select_team',{team:B,file_key:keyB});
+  const before=fetch.mock.callCount();
+  const result=await run('generate_image',{prompt:'test',project_dir:dir});
+  assert.equal(result.code,'TEAM_REQUIRED');assert.equal(result.details.generationSubmitted,false);
+  assert.equal((await run('get_current_team')).generationTeam,null);
+  assert.equal(fetch.mock.callCount(),before);assert.equal((await run('generation_history')).count,0);
+});
+
+test('verified zero balance stops before upload, an explicit credit error never retries on another team',vault,async()=>{
+  await login();
+  const meter={team_id:A,user_id:'125',plan_id:planA,remaining:0};
+  const file=path.join(dir,'sample.png');fs.writeFileSync(file,Buffer.from(png,'base64'));
+  fetch.mock.mockImplementation(()=>page(A,{ai_credits:meter}));
+  const first=await run('generate_image',{prompt:'preview',reference_images:[file],project_dir:dir});
+  assert.equal(first.code,'INSUFFICIENT_CREDITS');assert.equal(first.details.generationSubmitted,false);
+  assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
+  fetch.mock.mockImplementation((_url,opts)=>opts.method==='GET'?page(A,{ai_credits:{...meter,team_id:B}}):
+    Response.json({error:{code:'insufficient_credits'}},{status:403}));
+  const second=await run('generate_image',{prompt:'test',project_dir:dir});
+  assert.equal(second.code,'INSUFFICIENT_CREDITS');assert.equal(second.details.doNotRetry,true);
+  assert.equal(fetch.mock.calls.filter(c=>c.arguments[1].method==='POST').length,1);
 });
 
 test('an unbound, moved, conflicted or reassigned file never silently falls back to another team',vault,async()=>{
@@ -267,10 +315,14 @@ test('an unbound, moved, conflicted or reassigned file never silently falls back
   assert.equal((await run('generate_image',{...args,team:B,selection_id,project_id:'300',project_confirmed:true})).code,'PROJECT_MISMATCH');
   assert.equal((await run('select_team',{team:B,file_key:keyA})).code,'TEAM_MISMATCH');
   assert.equal((await run('get_current_team')).current.id,A);
+  fetch.mock.mockImplementation(()=>new Response('',{status:404}));
+  const unavailable=await run('generate_image',args);
+  assert.equal(unavailable.code,'TEAM_FILE_UNAVAILABLE');assert.match(unavailable.message,/重新绑定/);
   for(const [extra,code] of [[{editing_file:{key:keyA,team_id:B}},'TEAM_MISMATCH'],[{editing_file:{key:keyA}},'TEAM_UNCONFIRMED'],
+    [{editing_file:{key:keyA,team_id:A,folder_id:'301'}},'PROJECT_MISMATCH'],
     [{team_id:B},'TEAM_CONTEXT_CONFLICT'],[{plan_id:planB},'TEAM_PLAN_CHANGED'],[{user_data:{id:'999'}},'REAUTH_REQUIRED']]) {
     fetch.mock.mockImplementation(()=>page(A,extra));
-    const result=await run('generate_image',{...args,...await choose(A)});assert.equal(result.code,code);assert.equal(result.details.generationSubmitted,false);
+    const result=await run('generate_image',args);assert.equal(result.code,code);assert.equal(result.details.generationSubmitted,false);
   }
   assert(fetch.mock.calls.every(c=>c.arguments[1].method==='GET'));
 });

@@ -224,11 +224,11 @@ test('mock login, one generation, sanitized export and logout with a temporary v
       await callTool('figma_login', {file_key:link}, browser);
       const saved = payload(await callTool('figma_complete_login', {file_key:key}, browser));
       assert.equal(saved.status, 'SESSION_SAVED');
-      const result = await confirmedGeneration({prompt, output_path:target});
+      const result = await callTool('figma_generate_image',{prompt, output_path:target});
       assert.equal(payload(result).code, 'SUCCESS');
       assert.equal(result.content[1].data, png);
       assert.equal(fs.readFileSync(target, 'base64'), png);
-      assert.equal(payload(await confirmedGeneration({prompt, output_path:target})).code, 'OUTPUT_EXISTS');
+      assert.equal(payload(await callTool('figma_generate_image',{prompt, output_path:target})).code, 'OUTPUT_EXISTS');
       assert.deepEqual(fetch.mock.calls.map(c => c.arguments[1].method), ['GET','GET','POST']);
       const cleared = payload(await callTool('figma_forget_session', {}, browser));
       assert.equal(cleared.status, 'SESSION_CLEARED');
@@ -273,12 +273,6 @@ import { createHash } from 'node:crypto';
 
 const page = (extra = {}) => Response.json({INITIAL_OPTIONS:{file_key:key, existing_session:true, user_data:{id:'123456'},
   editing_file:{key,team_id:'100',folder:{id:'300'}},...extra}});
-async function confirmedGeneration(args) {
-  const {selection_id}=payload(await callTool('figma_list_teams',{for_generation:true}));
-  const {projects}=payload(await callTool('figma_list_projects',{team:'100',selection_id}));
-  assert.equal(projects[0].id,'300');
-  return callTool('figma_generate_image',{...args,team:'100',selection_id,project_id:'300',project_confirmed:true});
-}
 const generated = Buffer.from(png,'base64');
 const imageResult = {png:generated, sha256:createHash('sha256').update(generated).digest('hex'), width:1, height:1};
 const vaultOnly = {skip:process.env.TEST_SYSTEM_VAULT !== '1'};
@@ -432,7 +426,7 @@ test('actual generation stages are queryable while pending and completion is ded
   });
   const messages=[];
   const input={prompt:'test-prompt-unique',project_dir:dir};
-  const running=withProgress(0,m=>messages.push(m.params),()=>confirmedGeneration(input));
+  const running=withProgress(0,m=>messages.push(m.params),()=>callTool('figma_generate_image',input));
   const request=await Promise.race([waiting,running.then(r=>{throw Error(r.content[0].text);})]);
   try {
     assert.deepEqual(request.size,{x:1536,y:864});
@@ -447,18 +441,18 @@ test('actual generation stages are queryable while pending and completion is ded
   assert.equal(messages.length,6);
   assert(messages.every((m,i)=>m.progress===i+1 && m.progressToken===0));
   assert(!JSON.stringify(messages).includes(input.prompt));
-  const duplicate=payload(await confirmedGeneration(input));
+  const duplicate=payload(await callTool('figma_generate_image',input));
   assert.equal(duplicate.code,'DUPLICATE_GENERATION');
   assert.equal(duplicate.details.previous.id,result.historyId);
   assert.equal(listHistory().entries[0].id,result.historyId);
   assert.equal(recoverImage().structuredContent.id,result.historyId);
   assert.equal(duplicate.details.generationSubmitted,false);
   assert.equal(fetch.mock.callCount(),2);
-  const another=payload(await confirmedGeneration({...input,allow_repeat:true,output_path:path.join(dir,'second.png')}));
+  const another=payload(await callTool('figma_generate_image',{...input,allow_repeat:true,output_path:path.join(dir,'second.png')}));
   assert.equal(another.output_path,path.join(dir,'second.png'));
   assert.equal(fetch.mock.callCount(),4);
   await callTool('figma_update_settings',{set:{outputDirectory:'',historyEnabled:false}});
-  const next=payload(await confirmedGeneration({prompt:'new prompt',project_dir:dir}));
+  const next=payload(await callTool('figma_generate_image',{prompt:'new prompt',project_dir:dir}));
   assert.equal(path.dirname(next.output_path),path.join(dir,'generated'));
   assert.equal(next.historyId,undefined);
 });
@@ -470,12 +464,12 @@ test('timeout leaves a durable unknown status and the repeated intent never reac
     throw new Error('connection lost');
   });
   const args={prompt:'simulated timeout', project_dir:dir};
-  const first=payload(await confirmedGeneration(args));
+  const first=payload(await callTool('figma_generate_image',args));
   assert.equal(first.code,'NETWORK_ERROR_OR_TIMEOUT');
   assert.equal(first.details.doNotRetry,true);
   const record=listHistory({id:first.details.historyId}).entries[0];
   assert.equal(record.state,'unknown');
-  assert.equal(payload(await confirmedGeneration(args)).code,'DUPLICATE_GENERATION');
+  assert.equal(payload(await callTool('figma_generate_image',args)).code,'DUPLICATE_GENERATION');
   assert.equal(fetch.mock.callCount(),2);
   assert.equal(payload(await callTool('figma_recover_image',{id:record.id})).code,'RESULT_UNAVAILABLE');
   assert.equal(fetch.mock.callCount(),2);
@@ -485,7 +479,7 @@ test('detected design-page incompatibility blocks submission and the manual comp
   temporaryLogin(t);
   fetch.mock.mockImplementation(()=>new Response('<html>unknown</html>'));
   assert.equal(payload(await callTool('figma_check_compatibility')).code,'WEB_SCHEMA_CHANGED');
-  const failure=payload(await confirmedGeneration({prompt:'test',project_dir:dir}));
+  const failure=payload(await callTool('figma_generate_image',{prompt:'test',project_dir:dir}));
   assert.equal(failure.code,'WEB_SCHEMA_CHANGED');
   assert.equal(failure.details.generationSubmitted,false);
   assert.equal(listHistory().entries[0].state,'not_submitted');
@@ -535,9 +529,9 @@ test('preview order is the upload and generation order; cleanup cannot lose a re
     throw Error('unexpected mock request');
   });
   const args={prompt:'ordered test',reference_images,reference_order,preview_id,project_dir:dir};
-  const changed=payload(await confirmedGeneration({...args,reference_order:[1,2]}));
+  const changed=payload(await callTool('figma_generate_image',{...args,reference_order:[1,2]}));
   assert.equal(changed.code,'PREVIEW_CHANGED');assert.equal(fetch.mock.callCount(),0);
-  const result=payload(await withProgress('multi',m=>messages.push(m.params.message),()=>confirmedGeneration(args)));
+  const result=payload(await withProgress('multi',m=>messages.push(m.params.message),()=>callTool('figma_generate_image',args)));
   assert.equal(result.code,'SUCCESS');
   assert.deepEqual(actual,expected);assert.deepEqual(attached,expected);
   assert.equal(result.referenceCleanupFailed,true);assert(persistedBeforeCleanup);

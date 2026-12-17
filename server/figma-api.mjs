@@ -214,6 +214,7 @@ export async function probeSession(snapshot) {
   if (result.signals.verification) return verdict(null, "WAF_CHALLENGE");
   if (status === 202) return verdict(null, "LOGIN_RESPONSE_UNCONFIRMED");
   if (status === 429) return verdict(null, "RATE_LIMITED");
+  if (snapshot.expectedTeamId && [404,410].includes(status)) return verdict(null, "TEAM_FILE_UNAVAILABLE");
   const json = parseJson(text);
   if (rejected(status, json)) return verdict(false, "AUTH_REJECTED");
   if (status !== 200 || json?.cortex_error || json?.error) return verdict(null, "UNEXPECTED_STATUS");
@@ -331,11 +332,14 @@ async function generateOnce(headers, {prompt,width,height,model}, context, befor
     throw new FigmaRemoteError("RATE_LIMITED",
       "生图请求被限流。请先核对结果和积分，不要自动重发。", details);
   }
+  const fault = data?.cortex_error ?? data?.error ?? data?.data?.cortex_error ?? data?.data?.error;
+  const faultCode = typeof fault === "string" ? fault : fault?.code ?? fault?.type;
+  if (typeof faultCode === "string" && /^(insufficient_(ai_)?credits|(?:ai_)?credits_exhausted|out_of_credits)$/i.test(faultCode)) {
+    throw new FigmaRemoteError("INSUFFICIENT_CREDITS", "服务提示积分不足。请先核对结果，再询问是否换用其他团队。未自动重发。", details);
+  }
   if (rejected(status, data)) {
     throw new FigmaRemoteError("AUTH_REJECTED", "Figma 拒绝了当前会话。", details);
   }
-  const fault = data?.cortex_error ?? data?.error ?? data?.data?.error;
-  const faultCode = typeof fault === "string" ? fault : fault?.code ?? fault?.type;
   if (typeof faultCode === "string" && /^(model_not_found|unsupported_model|model_unavailable|model_not_allowed)$/i.test(faultCode)) {
     throw new FigmaRemoteError("MODEL_UNAVAILABLE", "服务提示该模型不可用。请核对模型权限和积分，未自动换模型。", details);
   }

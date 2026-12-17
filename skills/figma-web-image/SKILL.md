@@ -7,21 +7,18 @@ description: Use when the user requests Figma image generation, reference-based 
 
 在 macOS、Windows 和 Linux 图形桌面使用本插件。会话分别由 macOS 钥匙串、Windows DPAPI 或 Linux Secret Service 保护。图片只返回并保存为本地 PNG，不会自动写入 Figma 文件图层。
 
-## 每次生图前分两轮确认
+## 默认直接生成
 
-文生图、改图、合成、按预览生成和用户授权的再次生成都执行以下流程。仅查看目录、预览参考图、查历史或找回图片时跳过。需要登录时先完成登录，登录回复不算团队或项目确认。
-
-1. 调用 `figma_list_teams`，传 `for_generation=true`。向用户列出已知团队，按编号展示名称、当前和默认标记，重名时附 ID。询问“这次使用哪个团队？”然后停下，等用户回复。按需用 nextOffset 翻页，保留所选团队所在页的 selection_id。
-2. 收到明确选择后，调用 `figma_list_projects`，传该 selection_id 和用户所选团队的数字字符串 ID 作为 team。列出该团队下的项目，标明绑定文件所属项目，提醒会消耗 Figma AI 积分。询问“确认使用哪个项目生成？”然后再次停下，等用户回复。查看下级文件夹或翻页时沿用同一 selection_id 和 team。
-3. 用户明确确认项目后才能生成。使用同一 selection_id、team、用户选中的 project_id 和 `project_confirmed=true`。若项目来自 verified_design_page，沿用用户提供的 file_key。否则，若绑定文件不在所选项目，用 figma_list_files 按 projectPath 查找设计文件。仅有一份可用设计文件时使用它，有多份时请用户指定。将选定文件作为本次 file_key，不要擅自切换团队或替换绑定。
-
-即使只有一个选项、已有默认值或原始指令提到了团队和项目，也要分别展示并等待两次回复。不要在同一轮完成两次询问。保留原始创作要求和参考图顺序，不向用户索要 selection_id。用户取消就停止，回复含糊就澄清，改选团队或 SELECTION_EXPIRED 时从第一步重新开始。项目为空或找不到目标时说明目录范围，请用户提供设计链接。沿用 selection_id 和 team，附上 file_key 再调 figma_list_projects，只读识别项目。展示识别出的项目后仍要等用户确认。PROJECT_MISMATCH、PROJECT_UNCONFIRMED 或 PROJECT_FILE_REQUIRED 时停止并核对项目与文件，禁止自动重发。
+- 用户明确要求生图、改图、合成或按预览生成时，直接调用 figma_generate_image。普通请求只需 prompt 和创作、保存参数。不要例行列出团队、项目或询问确认，不传 selection_id、project_id、project_confirmed 或 file_key。工具自动核对账号和绑定文件，优先使用默认团队，没有默认时使用唯一已绑定团队。结果保存在本地，不插入画布。
+- 用户本次明确指定其他团队时，仅额外传 team（名称、ID 或团队链接）。不修改默认值。TEAM_REQUIRED 表示有多个绑定且未设置默认，调用 figma_list_teams，列出 bound=true 的团队，仅询问本次使用哪个团队。收到选择后带 team 继续原请求。仅在明确要求时用 set_default=true 设置默认团队。
+- TEAM_FILE_REQUIRED、TEAM_FILE_UNAVAILABLE、TEAM_MISMATCH、TEAM_PLAN_CHANGED、TEAM_UNCONFIRMED、PROJECT_MISMATCH、PROJECT_UNCONFIRMED 或文件失效时停止，请用户核对设计链接并重新绑定。不要自动改用其他团队。INSUFFICIENT_CREDITS 时告知积分不足，询问是否改用其他团队。已提交过请求时先核对结果，禁止自动重发或换团队扣费。
+- 仅当用户要求手动选择项目或临时使用其他设计文件时，调用 figma_list_teams（for_generation=true），再用所选团队 ID 和同一 selection_id 调用 figma_list_projects。可传用户提供的 file_key 只读识别项目，或用 figma_list_files 查找项目内的文件。确认具体项目后，调用 figma_generate_image 时一并传 selection_id、team、project_id、project_confirmed=true，必要时附上 file_key。临时选择失效或不完整时，重新核对，不能改走默认团队。
 
 ## 团队、目录与积分
 
 - 查看团队用 figma_list_teams。只将其称为已知团队，partial=true 不能声称列全了。若宿主有用户授权的浏览器工具，用户要求同步团队时，只从可见团队选择器和团队 URL 核实名称与 ID。传 team、name、register_only=true 调用 figma_select_team 保存书签，不改变当前团队。不可把订阅计划 ID 当成团队 ID。
 - 用户要切换时调用 figma_select_team，传 team（精确名称、数字字符串或链接）。绑定团队文件时附上 file_key 或完整设计链接。仅传 file_key 时可自动识别团队。设置默认值传 set_default=true，恢复默认值传 use_default=true。ready=false 表示不能立即生图。团队未绑定时提示在专用登录窗口打开该团队的设计文件。未指定团队不擅自切换。
-- figma_get_current_team 可查看当前选择及默认值。要求核实时传 verify_remote=true。单次生成用 figma_generate_image 的 team 字段，无需先切换长期选择。TEAM_MISMATCH、TEAM_PLAN_CHANGED、TEAM_UNCONFIRMED、TEAM_FILE_REQUIRED 和 AMBIGUOUS_TEAM 必须停下核对，不能自动换团队。
+- figma_get_current_team 可查看当前目录选择及默认值。说明自动生图目标时看 generationTeam，不能仅凭 current 判断。要求核实时传 verify_remote=true。单次生成用 figma_generate_image 的 team 字段，无需先切换长期选择。TEAM_MISMATCH、TEAM_PLAN_CHANGED、TEAM_UNCONFIRMED、TEAM_FILE_REQUIRED 和 AMBIGUOUS_TEAM 必须停下核对，不能自动换团队。
 - 用 figma_list_projects 查看顶层或嵌套文件夹，用 figma_list_files 列文件。传 project_path 时复制上次结果中 projectPath 的 ID 字符串数组。source=bindings 或 browser_snapshot 表示本机已知的部分目录，不要推断空列表代表文件夹为空。
 - figma_get_credits 不发起付费请求。live=false 必须说明是否为快照及 observedAt 时间。remaining=null 表示余额未知。usage 是消耗，不是余额。不要用预设月额度减去日志记录估算剩余积分。
 - 用户要求核对实际余额而没有实时结果时，如有宿主浏览器权限，可在用户指定团队的 Figma 设计文件中打开主菜单，悬停 AI balance。核对项目链接中的团队 ID 及面板的计划名称，禁止从“最近”列表猜测归属。若用户要求同步，可将可见项目与文件 URL、名称、读取时间和读数放入 browser_snapshot，随 register_only=true 提交。不得请求任何浏览器凭据或把网页快照用于登录。不要为查看余额创建、编辑文件或生图。
@@ -95,7 +92,7 @@ description: Use when the user requests Figma image generation, reference-based 
    - SESSION_SAVED 表示身份已确认、会话已加密保存。分别查看 browser.closed 和 browser.profileRemoved，仅在两者都为 true 时确认窗口关闭且配置已清理。否则说明尚需用户检查的部分。
    - LOGIN_NOT_DETECTED、FIGMA_PAGE_NOT_FOUND 或 WAF_CHALLENGE 出现时，提示用户在专用窗口完成登录、打开目标文件或完成页面验证，等用户再次确认。
    - LOGIN_VERIFICATION_INCONCLUSIVE 表示无法确认身份。报告原因并停止。LOGIN_CANCELLED 表示这次登录已被取消，不再继续登录或提交图片。
-6. 若最初的请求是生图，登录完成后只在尚未提交过生图请求时从团队确认开始。登录成功不保证模型权限或剩余积分。
+6. 若最初的请求是生图，登录完成后只在尚未提交过生图请求时继续原请求，无需重复确认团队和项目。登录成功不保证模型权限或剩余积分。
 
 插件不会访问 Codex 内置浏览器标签页的登录态。登录操作由插件自己打开的独立 Chrome、Edge 或 Chromium 窗口完成。
 
@@ -104,7 +101,7 @@ description: Use when the user requests Figma image generation, reference-based 
 1. 根据用户要求整理一段完整、忠实的英文或中文提示词，不要擅自改变主体、数量和关键风格。
 2. 单次画幅使用 aspect_ratio。指定精确尺寸时传 width、height，每边必须是 256 到 2048 之间且能被 8 整除的整数。不同时传画幅与尺寸。未指定时三者都省略。
 3. 只有明确要求本次保存位置时才传 output_path，使用新文件的绝对 PNG 路径。否则在有项目上下文时传 project_dir，保留默认保存目录的优先级。不要保存到插件安装目录。
-4. 完成上述两轮确认后，只调用 figma_generate_image 一次，传 selection_id、team、project_id、project_confirmed=true 和 prompt，按需传 file_key、参考图、排序、预览编号、单次模型和尺寸。进度阶段由工具通知。不要虚构百分比。
+4. 按上述默认规则调用 figma_generate_image 一次，传 prompt，按需传参考图、排序、预览编号、单次模型和尺寸。进度阶段由工具通知。不要虚构百分比。
 5. 如果 generated 为 true，展示返回的 MCP 图片，报告实际尺寸和耗时，并说明会消耗 Figma AI 积分。只报告实际 output_path。SAVED_TO_FALLBACK 表示图片保存在备用目录。IMAGE_SAVE_FAILED 表示已生成但未落盘，保留并展示图片，明确说明需要保存，不要重发。
 6. 根据错误状态处理后续操作。
    - INVALID_REFERENCE、REFERENCE_LIMIT、REFERENCE_DECODE_FAILED 或 REFERENCE_UPLOAD_FAILED 时，说明失败阶段和第几张图。仅在 generationSubmitted 为 false 时确认未提交生图。修复输入前不要再次发送。若 referenceCleanupFailed 为 true，说明临时附件可能未完全移除，保留已有结果。

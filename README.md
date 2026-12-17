@@ -4,14 +4,14 @@
 
 ## 快速开始
 
-这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。GitHub 0.6.0 版提供 20 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 可从 GitHub 安装完整插件，包含两轮确认的对话指引、MCP 服务和图标。各安装方式共享本机数据目录，在同一个客户端只启用一种即可。
+这是一个非官方的本地 stdio MCP 服务。需要 Node.js 22+ 和下表列出的系统组件。GitHub 0.7.0 版提供 20 个 MCP 工具，包含登录、环境自检、参考图预览、生成、历史和找回。Codex 可从 GitHub 安装完整插件，包含默认生图流程的对话指引、MCP 服务和图标。各安装方式共享本机数据目录，在同一个客户端只启用一种即可。
 
 ### Codex 从 GitHub 安装完整插件
 
-在支持插件市场的 Codex CLI 中运行以下两条命令。
+在支持插件市场的 Codex CLI 中运行以下两条命令。如果之前固定安装了旧版，先运行 `codex plugin marketplace remove figma-web-image-mcp` 移除旧的市场来源，再添加新版。这不会清除 Figma 登录和团队绑定。
 
 ```sh
-codex plugin marketplace add https://github.com/chaneasy/figma-web-image-mcp.git --ref v0.6.0
+codex plugin marketplace add https://github.com/chaneasy/figma-web-image-mcp.git --ref v0.7.0
 codex plugin add codex-figma-web-image@figma-web-image-mcp
 ```
 
@@ -22,7 +22,7 @@ codex plugin add codex-figma-web-image@figma-web-image-mcp
 以下命令需要本机安装 Git，适用于只需要独立 MCP 服务的客户端。
 
 ```sh
-npm install --global git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.6.0
+npm install --global git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.7.0
 figma-web-image-mcp --version
 figma-web-image-mcp --doctor
 ```
@@ -34,7 +34,7 @@ figma-web-image-mcp --doctor
   "mcpServers": {
     "figma-web-image": {
       "command": "npx",
-      "args": ["-y", "git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.6.0"]
+      "args": ["-y", "git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.7.0"]
     }
   }
 }
@@ -51,7 +51,7 @@ codex mcp add figma-web-image -- figma-web-image-mcp
 也可跳过全局安装，通过 npx 直接启动指定版本。以下命令与上面的注册命令二选一。
 
 ```sh
-codex mcp add figma-web-image -- npx -y git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.6.0
+codex mcp add figma-web-image -- npx -y git+https://github.com/chaneasy/figma-web-image-mcp.git#v0.7.0
 ```
 
 ### 离线安装或从源码运行
@@ -59,7 +59,7 @@ codex mcp add figma-web-image -- npx -y git+https://github.com/chaneasy/figma-we
 在下载的安装包所在目录中运行以下命令，不依赖 npm 注册表中的包名。
 
 ```sh
-npm install --global --offline ./figma-web-image-mcp-0.6.0.tgz
+npm install --global --offline ./figma-web-image-mcp-0.7.0.tgz
 figma-web-image-mcp --doctor
 ```
 
@@ -72,10 +72,10 @@ figma-web-image-mcp --doctor
 ## 作为 Codex ZIP 插件安装和第一次使用
 
 1. 安装 Node.js 22 或更高版本，确保客户端能通过 PATH 启动 `node`。准备 Chrome、Chrome Dev、Edge 或 Chromium。无需运行 `npm install`。
-2. 按下表检查系统组件。在支持 ZIP 导入的 Codex 客户端中，选择“插件 → 添加 → 上传插件压缩包”，选中 `codex-figma-web-image-0.6.0.zip`。不要把它导入 Figma 的插件管理器。
+2. 按下表检查系统组件。在支持 ZIP 导入的 Codex 客户端中，选择“插件 → 添加 → 上传插件压缩包”，选中 `codex-figma-web-image-0.7.0.zip`。不要把它导入 Figma 的插件管理器。
 3. 新建对话，选中“Figma 网页生图（个人版）”。先说“检查 Figma 生图环境”，确认浏览器、存储、图像转码和默认模型都正常。支持插件设置的客户端也可在“图片生成”中点“检查生图环境与参考图”。
 4. 说“登录 Figma，先不要生图”，可以附上 `https://www.figma.com/design/…` 设计文件链接。在弹出的专用窗口完成登录并进入有权限的文件，再回到对话回复“已登录”。登录、检查和验证本身不发起生图。
-5. 发送具体需求，例如“用 Figma 生成一张 1024 × 1024 的蓝色陶瓷茶壶产品照”。依次回复要使用的团队和项目。常规保存位置为本地项目的 `generated` 目录，图片不会自动插入画布。
+5. 发送具体需求，例如“用 Figma 生成一张 1024 × 1024 的蓝色陶瓷茶壶产品照”。插件自动核对绑定文件并生成。常规保存位置为本地项目的 `generated` 目录，图片不会自动插入画布。
 
 | 系统 | 需要的组件 | 登录保护 | 默认数据目录 |
 | --- | --- | --- | --- |
@@ -89,19 +89,17 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 
 ## 团队与积分
 
-### 每次生成前确认团队和项目
+### 默认使用已绑定文件生图
 
-从 0.6.0 起，在每次生图、改图或合成前分两轮询问。第一轮展示已知团队，标明当前和默认团队。选定后，第二轮只展示该团队的项目，确认后才会上传参考图和提交生图。即使只有一个选项，也要等用户回复。取消时直接停止。单次选择不会修改默认团队或原来的文件绑定。
+文生图、改图和合成都可以直接发起，无需先列出或确认团队和项目。普通请求只需提示词。
 
-| 步骤 | 客户端操作 |
-| --- | --- |
-| 展示团队 | 调用 `figma_list_teams`，传 `for_generation=true`。等待用户选择，保留所选团队所在页的 `selection_id`。 |
-| 展示项目 | 调用 `figma_list_projects`，传 `selection_id` 和所选团队的数字字符串 ID `team`。翻页和查看子目录沿用这两个参数。等待用户确认具体项目。 |
-| 生成一次 | 调用 `figma_generate_image`，传 `prompt`、`selection_id`、`team`、所选项目的字符串 ID `project_id` 和 `project_confirmed=true`。需要临时使用其他设计文件时附上 `file_key`。 |
+    figma_generate_image  {"prompt":"一只展开机械键盘翅膀的翠鸟"}
+    figma_generate_image  {"prompt":"雨后的城市夜景","team":"设计部"}
 
-如果项目列表不全，可在第二步额外传用户提供的设计链接 `file_key`，省略分页和路径参数。服务只读识别项目，客户端展示结果并等待确认，生成时沿用该链接。通过目录选择其他项目时，可用 `figma_list_files` 查找其中的设计文件。服务会在上传和提交前核对设计页中的账号、团队和项目归属。无法确认时停止。
-
-客户端负责询问并等待用户回复。服务端校验调用顺序、选项范围和项目确认参数。选择编号保存在当前 MCP 进程内，有效期 30 分钟，只能用于一次生成尝试。重启、重新登录、过期或更换团队后需重新选择。仅预览、查历史和找回图片无需确认。已安装旧版的客户端需切换到更新后的本地服务或插件并重启。
+- 指定 team 时只使用该团队的绑定文件，不改变长期设置。未指定时使用默认团队。没有默认团队时，只有一个已绑定团队就直接使用它，未绑定的书签不计入。
+- 多个团队都已绑定且没有默认时，服务返回 TEAM_REQUIRED。客户端列出已绑定团队，只问这一次使用哪个团队。想固定选择，可说“把设计部设为默认团队”。仅切换目录查询的当前团队不会改变生图默认值。
+- 已选团队缺少绑定、文件归属不符或已知项目发生变化时，插件停止并提示核对文件。确认积分不足时，先询问是否改用其他团队，不会自动切换或重发。
+- 只在用户要求手动选择项目或临时文件时使用 0.6.0 的选择流程。先用 figma_list_teams（for_generation=true）取得 selection_id，再用它和团队 ID 调用 figma_list_projects。确认后向生成工具传入 selection_id、team、project_id 和 project_confirmed=true，必要时附上 file_key。临时选择仅本次有效，不会覆盖绑定。
 
 ### 第一次设置
 
@@ -118,13 +116,13 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 | 把设计部设为默认团队 | figma_select_team，team 设为设计部，set_default 为 true |
 | 切换到运营部，保留原来的默认团队 | figma_select_team，仅指定 team |
 | 恢复默认团队 | figma_select_team，use_default 为 true |
-| 只在这次生成中使用设计部 | 在第一轮选择设计部，第二轮确认具体项目 |
+| 只在这次生成中使用设计部 | 调用 figma_generate_image 时传 team 为设计部 |
 | 核对当前团队和设计文件 | figma_get_current_team，verify_remote 为 true |
 | 列出设计部的项目和子文件夹 | figma_list_projects，按 projectPath 逐层查看 |
 | 列出这个文件夹中的文件 | figma_list_files，提供 project_id 或 project_path |
 | 查看指定团队的积分，注明读取时间 | figma_get_credits，提供 team |
 
-查询目录时若未指定团队，依次使用当前选择、默认团队和最初登录文件所属团队。切换及默认值跨进程保存，生图时仍须单独确认。团队名称完全匹配且不区分大小写。团队重名时请使用数字 ID 或团队链接。环境变量 FIGMA_WEB_IMAGE_TEAM_ID 是归属限制，不能强制覆盖网页返回的团队。
+查询目录时若未指定团队，依次使用当前选择、默认团队和最初登录文件所属团队。切换及默认值跨进程保存。团队名称完全匹配且不区分大小写。团队重名时请使用数字 ID 或团队链接。环境变量 FIGMA_WEB_IMAGE_TEAM_ID 是归属限制，不能强制覆盖网页返回的团队。
 
 ### 目录数据从哪里来
 
@@ -221,7 +219,7 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 
 ## 工具参数速查
 
-- 每次生成都要先[确认团队和项目](#每次生成前确认团队和项目)。`project_id` 指 Figma 项目，`project_dir` 仅用于本地保存。
+- [默认使用已绑定文件生图](#默认使用已绑定文件生图)，仅 prompt 必填。`project_id` 指 Figma 项目，`project_dir` 仅用于本地保存。
 - 预览用 figma_preview_references，生成用 figma_generate_image。reference_images 始终使用原始路径数组，reference_order 可传 [3,1,2]，发送时带上预览返回的 preview_id。只指定参考图路径时使用原始顺序。
 - 生成时可传 aspect_ratio，或传 width 和 height。没有指定单次保存路径时可传 project_dir。默认值由 figma_update_settings 的 set.defaultAspectRatio 和 set.outputDirectory 控制，后者接受本地绝对路径或空字符串。
 - figma_generation_history 接受 limit 或 id。figma_recover_image 可传 id 和另存路径 output_path。figma_clear_history 仅在用户明确要求时传 confirm=true。historyEnabled 和 cacheImages 控制后续的记录及副本。
@@ -233,7 +231,7 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 2. 首次使用时，插件会打开一个独立的登录窗口。手动登录 Figma，在这个窗口里打开一个有权限使用的设计文件。未指定文件时，请只打开一个设计文件。
 3. 回到 MCP 客户端回复“已登录”。插件只读检查同一设计页的当前登录身份。只有确认身份后才会通过系统加密机制保存会话。验证不调用生图接口，也不保证该账户具有模型权限或剩余积分。
 4. 插件会尝试关闭专用窗口并清理临时配置。若提示关闭或清理未完成，请检查窗口和返回状态。无法确认归属时，插件不会强制结束进程。
-5. 在团队列表中选择本次使用的团队，再确认该团队中的具体项目。生成成功后，服务返回预览和本地路径。保存位置遵循上面的目录优先级。
+5. 使用默认或唯一已绑定团队的文件直接生成。生成成功后，服务返回预览和本地路径。保存位置遵循上面的目录优先级。
 
 也可以单独说“检查 Figma 登录”或“清除 Figma 登录”。默认只检查本地会话文件。要求联网确认时才会重新检查页面身份。验证结果分为已确认、被拒绝和无法确认。普通错误页、限流和页面结构变化均不能作为登录成功的依据。
 
@@ -350,6 +348,8 @@ Linux 需要有图形桌面和可访问的密钥服务。Debian / Ubuntu 的常�
 默认跳过需要真实系统密钥库的测试。若要连同它们一起运行，设置环境变量 TEST_SYSTEM_VAULT=1。它们只使用随机临时目录和合成数据，并在结束后清理创建的密钥。所有 Figma 接口均由测试替身提供，不发出真实生图请求。
 
 ## 版本记录
+
+0.7.0 默认使用已绑定团队和文件直接生图，保留手动选择项目功能。只需提示词即可调用生成工具。
 
 0.6.0 增加 GitHub 插件市场安装方式。每次生图前分两轮确认团队和项目，上传前核对文件归属。直接调用生成工具的客户端需更新必填参数。
 

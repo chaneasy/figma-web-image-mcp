@@ -96,7 +96,7 @@ const TOOLS = [
   {
     name: "figma_generate_image",
     description:
-      "生成或编辑图片。每次先调用 figma_list_teams(for_generation=true) 展示团队并等用户选择，再带 selection_id 和 team 调用 figma_list_projects 展示项目并等用户确认。两次回复后才可调用本工具。参考图会上传，成功会消耗 Figma AI 积分，不自动重试。",
+      "用户明确要求生图或改图时直接调用。默认使用默认团队或唯一已绑定团队的设计文件，无需先列出或确认团队、项目。可用 team 单次指定已绑定团队。参考图会上传，成功会消耗 Figma AI 积分，不自动重试。",
     inputSchema: {
       type: "object",
       properties: {
@@ -105,7 +105,7 @@ const TOOLS = [
           description: "完整的图像生成提示词。",
         },
         selection_id: selectionId,
-        team: {type:"string", pattern:"^[1-9][0-9]{0,24}$", description:"用户本次确认的团队 ID。不会更改当前或默认团队。"},
+        team: {type:"string", minLength:1, maxLength:2048, description:"可选。仅本次使用的已绑定团队名、ID 或链接。手动选择项目时传团队 ID。"},
         project_id: {type:"string", pattern:"^[1-9][0-9]{0,24}$", description:"用户本次确认的 Figma 项目或文件夹 ID。与本地 project_dir 无关。"},
         project_confirmed: {type:"boolean",const:true,description:"仅在展示项目列表并收到用户明确确认后传 true。"},
         file_key: {type:"string",minLength:1,description:"仅本次使用的设计文件 key 或链接。已绑定文件属于所选项目时可省略。否则先列出该项目文件或向用户索取链接。"},
@@ -146,7 +146,7 @@ const TOOLS = [
             "可选。传入当前项目内新的本地绝对 .png 路径。不会覆盖已有文件，优先于默认保存目录和项目目录。",
         },
       },
-      required: ["prompt", "selection_id", "team", "project_id", "project_confirmed"],
+      required: ["prompt"],
       additionalProperties: false,
     },
   },
@@ -180,7 +180,7 @@ async function handleMessage(message) {
             protocolVersion: message.params?.protocolVersion || "2025-06-18",
             capabilities: { tools: {}, extensions: settingsCapability, experimental: settingsCapability },
             serverInfo: { name: PLUGIN_NAME, version: PLUGIN_VERSION },
-            instructions: "每次生图或改图都先用 figma_list_teams(for_generation=true) 列出团队，等用户回复。再用所选团队 ID 与 selection_id 调用 figma_list_projects，向用户列出项目并再次等回复。用户明确确认项目后才可调用 figma_generate_image。即使只有一个选项或已有默认值，也不得代选。",
+            instructions: "用户明确要求生图或改图时直接调用 figma_generate_image，无需确认团队或项目。默认使用默认团队或唯一已绑定团队的文件，指定团队仅传 team。TEAM_REQUIRED 时列出已绑定团队，只询问团队。绑定失效时请用户重新绑定，积分不足时询问是否换团队。禁止自动切换或重发付费请求。",
           },
         });
         return;

@@ -61,12 +61,13 @@ async function handleLogin(args, browser) {
 function verificationHint(probe) {
   const hints = {
     TEAM_MISMATCH: "文件与所选团队不一致，请重新绑定正确的设计文件。",
+    TEAM_FILE_UNAVAILABLE: "无法访问已绑定的设计文件，请检查链接和访问权限，或重新绑定可用的设计文件。",
     TEAM_UNCONFIRMED: "网页没有明确的团队归属，已阻止提交。",
-    PROJECT_UNCONFIRMED: "设计页未能明确文件所属项目，请核对项目和设计文件。",
-    PROJECT_MISMATCH: "设计文件不属于已确认的项目，请核对文件是否已移动。",
+    PROJECT_UNCONFIRMED: "无法核实设计文件所属项目，请核对链接并重新绑定。",
+    PROJECT_MISMATCH: "设计文件所属项目已变化，请核对链接并重新绑定。",
     TEAM_PLAN_CHANGED: "该文件的订阅计划已变化，请确认后重新绑定。",
     TEAM_CONTEXT_CONFLICT: "网页中的团队或计划信息冲突，已阻止提交。",
-    FILE_MISMATCH: "当前设计文件与指定文件不一致。请在专用窗口打开原来的设计链接。",
+    FILE_MISMATCH: "当前设计文件与指定文件不一致。请核对原链接或重新绑定。",
     IDENTITY_CONFLICT: "页面中的账号信息不一致。请确认账号并刷新设计页。",
     NO_ACTIVE_USER: "未识别到已登录用户。请确认已登录并有权打开该文件。",
     SESSION_CONTEXT_MISSING: "设计页还缺少登录或文件信息。请等待页面完全加载后再确认。",
@@ -205,6 +206,10 @@ async function handleGenerate(args) {
       if (!check.textReady || (referenceCount && !check.referencesReady)) {
         const message = check.textReady ? "缺少参考图上传所需的方案信息，请检查文件权限或网页结构。" : verificationHint(check.probe);
         throw Object.assign(new Error(message + "未上传或提交生图。"), {code: check.code, details:{probe:check.probe}});
+      }
+      if (snapshot.view.balance?.remaining === 0) {
+        throw Object.assign(new Error("该团队当前可用积分为零。是否改用其他已绑定团队？未上传或提交生图。"),
+          {code:"INSUFFICIENT_CREDITS"});
       }
       const result = await generateImage(snapshot, input, {
         prepared,
